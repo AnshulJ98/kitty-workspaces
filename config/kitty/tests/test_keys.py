@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+# The window-manager bindings that start kmain are in my dotfiles, cloned beside this repo.
+AEROSPACE = ROOT.parent / "dotfiles/config/aerospace/aerospace.toml"
 
 
 class KeyConfigTests(unittest.TestCase):
@@ -140,8 +142,9 @@ class KeyConfigTests(unittest.TestCase):
             listed |= {f"{head}+{name}" for name in lasts}
         self.assertEqual(listed, mapped)
 
+    @unittest.skipUnless(AEROSPACE.exists(), "no dotfiles clone beside this repo")
     def test_aerospace_workspace_and_plain_launchers(self):
-        config = tomllib.loads((ROOT / "config/aerospace/aerospace.toml").read_text())
+        config = tomllib.loads(AEROSPACE.read_text())
         bindings = config["mode"]["main"]["binding"]
         self.assertEqual(
             bindings["cmd-enter"], "exec-and-forget $HOME/.config/kitty/bin/kmain"

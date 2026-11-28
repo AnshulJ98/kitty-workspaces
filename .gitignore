@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+
+# Machine-only kitty settings (kitty.conf globincludes it)
+config/kitty/local.conf
+config/kitty/kitty.conf.bak*
