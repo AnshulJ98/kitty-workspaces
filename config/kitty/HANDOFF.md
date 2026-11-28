@@ -6,6 +6,38 @@ refactor or rebuild is decided then. This file is what that decision needs:
 Part 1 is an outside review of the code, Part 2 is the builder's notes on
 behaviour, decisions, limits and the open problem.
 
+## Read first: state after the move (2026-11-28)
+
+Later the same day this code left dotfiles for its own repo,
+`AnshulJ98/kitty-workspaces`, with its history. It is parked and used daily
+from here: dotfiles `install.sh` clones this repo beside dotfiles and links
+`config/kitty` to `~/.config/kitty` and `config/zmx/zmx-pick` to
+`~/.local/bin/zmx-pick`.
+
+- **Paths below are from before the move.** Read `~/Dev/dotfiles/config/kitty`
+  as `~/Dev/kitty-workspaces/config/kitty`. File names and line numbers are
+  unchanged: dotfiles `eaf68b2` is `224a578` here.
+- **Two changes came with the move** (`172b1a3`): `kitty.conf` includes the
+  theme as `~/.config/themes/current/kitty.conf`, and the aerospace binding
+  test in `tests/test_keys.py` reads the dotfiles clone beside this repo and
+  is skipped without one.
+- **What still comes from dotfiles:**
+  - Colours: `~/.config/themes/current/kitty.conf` and `colors.sh` (`zkeys`,
+    `zpick`).
+  - The aerospace bindings that start `bin/kmain`.
+  - `home/.zshrc`, which sources `config/zmx/zmx.zsh` from beside the linked
+    `zmx-pick`.
+- **What depends on this repo from outside:** the `kitty-orchestrate` skill
+  (`zws`, `kmain` and the user vars are internals it names), pi's
+  `kitty-links.ts` (`open-actions.conf`), and nvim's `markdown_reading.lua`
+  (the watcher opens its overlay).
+- **Where this is going:** a tool that installs without replacing the user's
+  `kitty.conf`. Today it is the whole config folder. The first decision on
+  resuming is still refactor or rebuild; the review's recommendation is in the
+  Verdict below.
+- **Before building on it:** `config/kitty/check.sh` (238 tests, about 3
+  minutes; green on 2026-11-28 from this repo).
+
 ## Part 1. Design review
 
 Read from the working tree that this commit records. Line numbers are from that
