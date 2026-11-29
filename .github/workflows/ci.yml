@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7.1.0
+        with:
+          # The tests need tomllib and a process-independent monotonic clock.
+          python-version: "3.13.17"
+      - name: Install kitty and zmx
+        shell: bash
+        run: |
+          curl -fL --connect-timeout 15 --max-time 120 \
+            https://github.com/kovidgoyal/kitty/releases/download/v0.50.0/kitty-0.50.0.dmg \
+            -o "$RUNNER_TEMP/kitty.dmg"
+          hdiutil attach -nobrowse -readonly \
+            -mountpoint "$RUNNER_TEMP/kitty-mount" "$RUNNER_TEMP/kitty.dmg"
+          ditto "$RUNNER_TEMP/kitty-mount/kitty.app" "$RUNNER_TEMP/kitty.app"
+          hdiutil detach "$RUNNER_TEMP/kitty-mount"
+          echo "$RUNNER_TEMP/kitty.app/Contents/MacOS" >> "$GITHUB_PATH"
+
+          case "$(uname -m)" in
+            arm64) arch=aarch64 ;;
+            x86_64) arch=x86_64 ;;
+            *) echo "Unsupported architecture" >&2; exit 1 ;;
+          esac
+          curl -fL --connect-timeout 15 --max-time 120 \
+            "https://github.com/neurosnap/zmx/releases/download/v1.0.1/zmx-1.0.1-macos-$arch.tar.gz" \
+            -o "$RUNNER_TEMP/zmx.tar.gz"
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/zmx.tar.gz" -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Run checks without owner configuration
+        shell: bash
+        run: |
+          export HOME="$(mktemp -d)"
+          export SHELL=/bin/bash
+          export ZMX_DIR="$(mktemp -d /tmp/zmx-ci.XXXXXX)"
+          # The zmx listing contract needs a session, isolated from other jobs.
+          trap 'zmx kill ci-contract' EXIT
+          zmx run ci-contract true
+          config/kitty/check.sh
