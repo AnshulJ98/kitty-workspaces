@@ -16,8 +16,8 @@ from here: dotfiles `install.sh` clones this repo beside dotfiles and links
 
 - **Paths below are from before the move.** Read `~/Dev/dotfiles/config/kitty`
   as `~/Dev/kitty-workspaces/config/kitty`. File names and line numbers are
-  unchanged: dotfiles `eaf68b2` is `224a578` here.
-- **Two changes came with the move** (`172b1a3`): `kitty.conf` includes the
+  unchanged: dotfiles `c831e3f` is `b37dd8a` here.
+- **Two changes came with the move** (`a5aa5dc`): `kitty.conf` includes the
   theme as `~/.config/themes/current/kitty.conf`, and the aerospace binding
   test in `tests/test_keys.py` reads the dotfiles clone beside this repo and
   is skipped without one.
@@ -199,8 +199,8 @@ For a **detached** row, `W` is the valid workspace named by its live `space=` la
 ### 3. Iterations, limits and evidence
 
 1. **Native kitty plus zmx replaced herdr.** Keep workspace/pane persistence separate from rendering and keep the native top bar. A proposed picker/SSH decomposition was investigated and dropped: not enough duplication removed, and `zpick-rows` is itself sent over SSH on stdin, so pulling in a local sibling module would break remote discovery. No general compatibility or new public API was approved.
-2. **First reattach** (`86be986`): resolve W; Enter attaches there even if it focuses a different OS window. `ctrl-b` used `zws bring`: save, `close-tab`, wait for removal, strip leading `new_os_window`, reopen. `close_session` was unsuitable for this operation because `confirm_os_window_close -1` can prompt when a running zmx client counts as an active process. The user disliked redraw, focus jumps, and landing last. The bring script was replaced, not retained as a fallback.
-3. **Sidebar latency change** (also `86be986`): `_sync` starts docks for on-screen tabs first and starts the rest one per timer pass, **20 ms** apart. The regression test failed against the preceding code. The full suite then passed **235** tests. The original dock relaunch guard was preserved; the new test did not cover repeated toggles.
+2. **First reattach** (`ee06382`): resolve W; Enter attaches there even if it focuses a different OS window. `ctrl-b` used `zws bring`: save, `close-tab`, wait for removal, strip leading `new_os_window`, reopen. `close_session` was unsuitable for this operation because `confirm_os_window_close -1` can prompt when a running zmx client counts as an active process. The user disliked redraw, focus jumps, and landing last. The bring script was replaced, not retained as a fallback.
+3. **Sidebar latency change** (also `ee06382`): `_sync` starts docks for on-screen tabs first and starts the rest one per timer pass, **20 ms** apart. The regression test failed against the preceding code. The full suite then passed **235** tests. The original dock relaunch guard was preserved; the new test did not cover repeated toggles.
 4. **Second reattach (this commit):** live tab moves, `ctrl-o`, and placement hints. Initial user testing after restart was positive; not separately verified live: each A–E branch, rapid reattach after changing layout, host reattach, move order, and recorded old slot/split in every layout. Tests exercise routing and command arguments with fakes.
 
 **Pinned or checked versions:** kitty `0.50.0`, zmx `1.0.1`, fzf `0.75.0`, Yazi `26.9.1`. Some scripts target macOS Python `3.9`; keep that constraint when changing the stdin payload or sidebar.
@@ -214,7 +214,7 @@ For a **detached** row, `W` is the valid workspace named by its live `space=` la
 
 **Repro:** after restart, toggle `cmd+alt+b` 4–5 times back to back in a populated workspace. The user saw it stop showing until switching spaces. The target is both native-feeling visible response and the correct final state after repeated presses, without a workspace switch.
 
-- **Confirmed defect in the code:** `_dock` counts all launches, including intentional off/on cycles. After three launches within 10 s for a tab, it refuses another. That guard dates to the initial dock implementation (`3506b1a`); it was meant to stop a crashing child from relaunching indefinitely. No retry is scheduled solely for expiry of that guard.
+- **Confirmed defect in the code:** `_dock` counts all launches, including intentional off/on cycles. After three launches within 10 s for a tab, it refuses another. That guard dates to the initial dock implementation (`a37e742`); it was meant to stop a crashing child from relaunching indefinitely. No retry is scheduled solely for expiry of that guard.
 - **Separate race identified from source, not independently reproduced:** kitty’s close request marks the dock for later removal. A quick on pass can still see the closing dock and decide there is nothing to launch. The toggle has no explicit close-completion reconciliation. A workspace switch dirties the bar and gives `_sync` another pass; that does not distinguish guard expiry, another tab’s budget, and the close race.
 - **Measurements before the visible-first change, with 12 docks:** remote toggle command returned about **150 ms on**, **28 ms off**, and **22 ms** for a no-op user var. Dock launch cost was about **10 ms each**; the batch held kitty’s loop for about **125 ms**. Standalone `zside` reported ready in about **45 ms**; first visible text was observed at around **250 ms** with coarse polling. These are not post-change end-to-end measurements. The structural cost remains: closing and recreating a Python process, terminal layout changes, then `ready`/push before paint.
 
@@ -229,7 +229,7 @@ Four options, none implemented for this issue:
 
 ### 5. Exact checkout and verification
 
-The first reattach and the visible-first sidebar are in `86be986`; the shell and Yazi changes are in `30550fc`. The commit that adds this file also records the second reattach change, seven files (281 insertions, 137 deletions under `config/kitty`):
+The first reattach and the visible-first sidebar are in `ee06382`; the shell and Yazi changes are in `45003db`. The commit that adds this file also records the second reattach change, seven files (281 insertions, 137 deletions under `config/kitty`):
 
 | File | Change |
 |---|---|
