@@ -51,3 +51,9 @@ This replaces your kitty config folder. Read `kitty.conf` first.
 config/kitty/check.sh                                    # 238 tests, about 3 minutes
 python3 -m unittest discover -s config/zmx/tests
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The `bearded-*` themes in `config/kitty/themes`
+are ports of [bearded-theme](https://github.com/BeardedBear/bearded-theme)
+(MIT); each file names its source.
