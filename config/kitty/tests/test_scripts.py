@@ -731,7 +731,7 @@ elif args[:1] == ["attach"]:
                 "attach",
                 "lost",
                 str(self.root / "plain-shell"),
-                "-lc",
+                "-ilc",
                 'cd "$1" 2>/dev/null; pi --session "$2"; exec "$0" -il',
                 str(self.root / "plain-shell"),
                 "/tmp",

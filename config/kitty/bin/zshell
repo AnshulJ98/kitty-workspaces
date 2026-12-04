@@ -153,6 +153,7 @@ esac
 if [ "$present" = 0 ] && [ -n "$pi_session" ] && [ -f "$pi_session" ]; then
   # The session is gone (reboot) but pi ran here: resume it in its own folder, then a shell.
   cwd=$(head -1 "$pi_session" | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin).get("cwd",""))' 2>/dev/null)
-  exec "$ZMX" attach "$name" "$SHELL_BIN" -lc 'cd "$1" 2>/dev/null; pi --session "$2"; exec "$0" -il' "$SHELL_BIN" "${cwd:-$PWD}" "$pi_session"
+  # -i: pi is on PATH only through .zshrc; a login-only shell at boot said "pi not found".
+  exec "$ZMX" attach "$name" "$SHELL_BIN" -ilc 'cd "$1" 2>/dev/null; pi --session "$2"; exec "$0" -il' "$SHELL_BIN" "${cwd:-$PWD}" "$pi_session"
 fi
 exec "$ZMX" attach "$name"
