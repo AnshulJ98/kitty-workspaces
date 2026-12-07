@@ -67,6 +67,7 @@ if cmd == "kitten":
             print('[{"platform_window_id": 42}]')
         sys.exit(0)
     if "launch" in args and mode.startswith("det:"): print(42)
+    if "get-text" in args: print(os.environ.get("GET_TEXT", ""), end="")
     if "ls" in args and os.environ.get("KITTY_LS"):
         print(os.environ["KITTY_LS"])
     elif "ls" in args:
@@ -2013,6 +2014,26 @@ elif args[:1] == ["attach"]:
             if proc.poll() is None:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
+
+    def test_plain_pane_preview_is_cleaned_like_a_zmx_one(self):
+        # kitty's get-text --ansi writes colon colours (38:2:r:g:b) that fzf cannot read, OSC
+        # marks and cursor moves; the zmx preview already drops all of these.
+        screen = (
+            "\x1b]133;A\x07\x1b[38:2:124:107:90mold\x1b[m\n"
+            "\x1b[4:3mkeep\x1b[2Cgap\x1b[39m\n"
+            "\x1b[38:5:3m$ \x1b[m\n\n  \n"
+        )
+        result = self.run_script(
+            "zpick", "--preview", "pane", "7", "", "2", GET_TEXT=screen
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "\x1b[4mkeep  gap\x1b[39m\n\x1b[38;5;3m$ \x1b[m\n",
+        )
+        self.assertIn(
+            ["@", "get-text", "--match", "id:7", "--ansi"], self.calls("kitten")
+        )
 
     def test_preview_timeout_does_not_own_or_clean_scratch(self):
         view = self.root / "helper-view"
