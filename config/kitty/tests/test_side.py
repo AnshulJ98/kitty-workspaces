@@ -141,6 +141,31 @@ class PortTests(unittest.TestCase):
         self.assertEqual(body[2:end], mac_body[2:end])
         self.assertEqual(clicks[:end], mac_clicks[:end])
 
+    def test_many_cards_give_way_to_needs_you_and_the_ports(self):
+        # Cards take 3 to 4 rows; ten of them pushed the ports and "forward port…" off a
+        # 40-line dock, where they could not be clicked.
+        many = view()
+        many["spaces"] = [
+            dict(name=f"s{i}", shown="", cwd="", state="", tabs=1) for i in range(1, 11)
+        ]
+        many["current"] = "s1"
+        many["agents"][0].update(space="s2", state="blocked")
+        info = {f"s{i}": (f"space {i}", "main", "") for i in range(1, 11)}
+        body, clicks = self.side.rows(many, info, "", 24, 40)
+        plain = [re.sub(r"\x1b\[[0-9;]*m", "", row).strip() for row in body]
+        self.assertEqual(len(body), 40)
+        self.assertIn("NEEDS YOU", plain)
+        self.assertIn(("pane", 7, "s2"), clicks)
+        self.assertIn("ports", plain)
+        self.assertIn(("port", "5432", 5433), clicks)
+        self.assertEqual(clicks[plain.index("forward port…")], ("port-forward", ""))
+        # Whole cards go, from the end: the first is there and none is cut in half.
+        self.assertIn(("space", "s1"), clicks)
+        self.assertNotIn(("space", "s10"), clicks)
+        self.assertEqual(
+            sum(r.startswith("╭") for r in plain), sum(r.startswith("╰") for r in plain)
+        )
+
     def test_missing_invalid_records_and_empty_record(self):
         path = self.root / "ports.json"
         path.unlink()
