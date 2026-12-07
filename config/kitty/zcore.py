@@ -113,16 +113,6 @@ def view(panes: list[dict]) -> dict:
     return {"spaces": list(spaces.values()), "agents": agents}
 
 
-def status(view: dict, current: str, clock: str) -> str:
-    """The tab bar's right end: the workspace's cmd+alt number, then the time."""
-    names = [s.get("name", "") for s in view.get("spaces", [])]
-    return (
-        f"{names.index(current) + 1} · {clock}"
-        if current and current in names
-        else clock
-    )
-
-
 # The top row (tab_bar.py). State words follow kitty's program status (OSC 7501).
 WORDS = {
     "working": "working",
