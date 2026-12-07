@@ -2035,6 +2035,22 @@ elif args[:1] == ["attach"]:
             ["@", "get-text", "--match", "id:7", "--ansi"], self.calls("kitten")
         )
 
+    def test_preview_colours_with_an_empty_colour_space_and_underline_colour(self):
+        # 38:2::r:g:b has an empty colour-space field; 58 (underline colour) fzf has no use for.
+        for given, want in [
+            ("\x1b[38:2::1:2:3mx", "\x1b[38;2;1;2;3mx"),
+            ("\x1b[48:2::1:2:3mx", "\x1b[48;2;1;2;3mx"),
+            ("\x1b[58:2::1:2:3;4:2mx", "\x1b[4mx"),
+            ("\x1b[1;58:5:3;38:2:9:8:7mx", "\x1b[1;38;2;9;8;7mx"),
+            ("\x1b[4:0mx", "\x1b[24mx"),
+        ]:
+            with self.subTest(given=given):
+                result = self.run_script(
+                    "zpick", "--preview", "pane", "7", "", "5", GET_TEXT=given + "\n"
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, want + "\n")
+
     def test_preview_timeout_does_not_own_or_clean_scratch(self):
         view = self.root / "helper-view"
         view.write_text("keep")

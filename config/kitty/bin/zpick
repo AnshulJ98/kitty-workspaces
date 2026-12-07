@@ -71,14 +71,15 @@ on_machine() {
 # codes, so cursor-forward gaps become spaces and other controls are dropped. Full-screen apps
 # (alternate screen) keep their top rows with blank runs squeezed, shells their last non-blank rows.
 # kitty's get-text writes colours in colon form (38:2:r:g:b, 4:3), which fzf cannot read, so
-# they become the semicolon form; an underline style becomes a plain underline.
+# they become the semicolon form, an empty colour-space field (38:2::r:g:b) dropped; an
+# underline style becomes a plain underline (4:0 none) and an underline colour (58) goes.
 preview() { # name lines
   on_machine timeout 3 zmx history "$1" --vt 2>/dev/null | screen "$2"
 }
 screen() { # lines, with the screen on stdin
   local raw vt
   raw=$(cat)
-  vt=$(LC_ALL=C perl -pe 's/\e\[([0-9:;]*)m/my $c = $1; $c =~ s|(^\|;)4:\d+|${1}4|g; $c =~ tr|:|;|; "\e[${c}m"/ge; s/\e\[(\d*)C/" " x ($1||1)/ge; s/\e\[[0-9;?]*[A-Za-ln-z]|\e[()][0-9A-Za-z]|\e\][^\a\e]*(\a|\e\\)|\r//g' <<<"$raw")
+  vt=$(LC_ALL=C perl -pe 's/\e\[([0-9:;]*)m/"\e[" . join(";", map { m|^58:| ? () : m|^([34]8):2:[^:]*:(\d*):(\d*):(\d*)$| ? "$1;2;$2;$3;$4" : $_ eq "4:0" ? "24" : m|^4:\d+$| ? "4" : tr|:|;|r } split(m|;|, $1, -1)) . "m"/ge; s/\e\[(\d*)C/" " x ($1||1)/ge; s/\e\[[0-9;?]*[A-Za-ln-z]|\e[()][0-9A-Za-z]|\e\][^\a\e]*(\a|\e\\)|\r//g' <<<"$raw")
   if [[ $raw == *$'\e[?1049h'* ]]; then
     # squeeze blank runs so a mostly-empty app (pi) still shows its bottom rows
     awk '{ b = $0; gsub(/\033\[[0-9;]*m|[[:space:]]/, "", b); if (b == "" && last) next; last = (b == ""); print }' <<<"$vt" | head -n "$1"
