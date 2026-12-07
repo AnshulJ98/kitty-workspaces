@@ -554,6 +554,43 @@ class TopRowTests(unittest.TestCase):
         self.assertEqual(core.cut("日本語", 4, cells), "日…")
         self.assertEqual(core.cut("日本", 4, cells), "日本")
 
+    def test_pane_marks_use_the_layout_and_total_only_for_multiple_groups(self):
+        for groups, stacked, expected in [
+            (1, False, ("", "")),
+            (1, True, ("", "")),
+            (2, False, ("\ueb56₂", "\ueb56")),
+            (3, True, ("\U000f004c₃", "\U000f004c")),
+            (12, False, ("\ueb56₁₂", "\ueb56")),
+        ]:
+            with self.subTest(groups=groups, stacked=stacked):
+                self.assertEqual(core.pane_marks(groups, stacked), expected)
+
+    def test_fit_loses_buffers_then_shortens_and_drops_the_mark_before_state(self):
+        tabs = [
+            {
+                "id": 1,
+                "title": "a",
+                "state": "working",
+                "active": True,
+                "extra": 3,
+                "marks": ("◫₂", "◫"),
+            }
+        ]
+        buffers = [("agent.py", "bold")]
+        for columns, label, buffer_visible in [
+            (60, "a · working ◫₂", True),
+            (32, "a · working ◫₂", False),
+            (31, "a · working ◫", False),
+            (30, "a · working", False),
+        ]:
+            with self.subTest(columns=columns):
+                lead, labels = core.fit(columns, [], tabs, "12:38 PM")
+                self.assertEqual(labels[1], label)
+                right = core.right(
+                    buffers, "12:38 PM", columns - used(lead, labels, tabs)
+                )
+                self.assertEqual((" agent.py ", "bold") in right, buffer_visible)
+
     def test_fit_without_a_workspace_draws_no_segment(self):
         self.assertEqual(core.fit(228, [], row_tabs(), "1:00 PM")[0], "")
 

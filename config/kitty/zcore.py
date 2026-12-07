@@ -195,12 +195,26 @@ def cut(text: str, cells: int, width=len) -> str:
     return text + "…"
 
 
+# Pane badge: Codicons split_horizontal and Material Design arrow_expand_all.
+PANE_SPLIT, PANE_ZOOM = "\ueb56", "\U000f004c"
+PANE_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def pane_marks(groups: int, stacked: bool) -> tuple[str, str]:
+    """Full and compact badge; one group needs neither badge."""
+    if groups <= 1:
+        return "", ""
+    glyph = PANE_ZOOM if stacked else PANE_SPLIT
+    return glyph + str(groups).translate(PANE_DIGITS), glyph
+
+
 def fit(columns: int, forms: list, tabs: list, clock: str, width=len) -> tuple:
     """The fullest segment form and tab labels ('title · state word') that leave the clock room.
 
     kitty caps each tab at its share of the row, counting the segment as part of tab 1, and cuts
     with an ellipsis, which would take the state word; so the labels are shortened here first.
-    tabs: dicts with id, title, state, active and extra, the cells kitty's title template adds.
+    tabs: id, title, state, active, extra (cells kitty's template adds), and optional
+    full/compact marks. Their SGR colour is zero-width under kitty's wcswidth.
     """
     room = columns - width(f" {clock} ") - 1 - len(tabs)  # a cell of slack per tab
     lead, labels = "", {}
@@ -221,8 +235,17 @@ def fit(columns: int, forms: list, tabs: list, clock: str, width=len) -> tuple:
         used = (width(lead) + 2 if lead else 0) + sum(
             width(labels[tab["id"]]) + 3 + tab["extra"] for tab in tabs
         )
+        for variant in (0, 1):
+            marks = {
+                tab["id"]: tab["marks"][variant] for tab in tabs if tab.get("marks")
+            }
+            if used + sum(1 + width(mark) for mark in marks.values() if mark) <= room:
+                return lead, {
+                    ident: f"{label} {marks[ident]}" if marks.get(ident) else label
+                    for ident, label in labels.items()
+                }
         if used <= room:
-            break
+            return lead, labels
     return lead, labels
 
 

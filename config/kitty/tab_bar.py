@@ -44,12 +44,19 @@ def laid_out(tab) -> list:
 
 
 def extra(tab, state: str) -> int:
-    """Cells kitty.conf's title template adds to the label: the '▍N ' pane count and kitty's
-    program status symbol."""
-    groups = tab.num_window_groups
-    return (len(str(groups)) + 2 if groups > 1 else 0) + (
-        3 if state not in ("", "idle") else 0
-    )
+    """Cells kitty.conf's title template adds for kitty's program status symbol."""
+    return 3 if state not in ("", "idle") else 0
+
+
+def pane_marks(tab, draw_data, host) -> tuple[str, str]:
+    marks = zcore.pane_marks(tab.num_window_groups, tab.layout_name == "stack")
+    if not marks[0]:
+        return marks
+    background = int(draw_data.tab_fg(tab) if host else draw_data.tab_bg(tab))
+    colour = zcore.legible(background, background, zcore.ink(background))
+    sgr = f"\x1b[38:2:{colour >> 16 & 255}:{colour >> 8 & 255}:{colour & 255}m"
+    # The template restores the foreground after {title}.
+    return sgr + marks[0], sgr + marks[1]
 
 
 def plain(template):
@@ -108,7 +115,8 @@ def draw_tab(
 ):
     global _panes, _lead, _labels, _active
     tab_data = draw_data
-    if zkitty.instance_host():
+    host = zkitty.instance_host()
+    if host:
         # Tabs drawn light: the text is black or white, whichever reads on each, and the
         # title template's palette colours (meant for dark tabs) become that text colour.
         background = int(draw_data.tab_fg(tab))
@@ -138,13 +146,14 @@ def draw_tab(
             screen.columns,
             zcore.segment(zcore.view(_panes), tab.active_session_name),
             [
-                dict(
-                    id=t.tab_id,
-                    title=t.title,
-                    state=states.get(t.tab_id, ""),
-                    active=t.is_active,
-                    extra=extra(t, states.get(t.tab_id, "")),
-                )
+                {
+                    "id": t.tab_id,
+                    "title": t.title,
+                    "state": states.get(t.tab_id, ""),
+                    "active": t.is_active,
+                    "extra": extra(t, states.get(t.tab_id, "")),
+                    "marks": pane_marks(t, draw_data, host),
+                }
                 for t in tabs
             ],
             clock(),

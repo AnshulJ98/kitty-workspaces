@@ -82,9 +82,12 @@ INTERNALS = (
     ("kitty.tab_bar:TabBar", "last_laid_out_tabs"),
     (
         "kitty.tab_bar:TabBarData",
-        "is_active active_session_name tab_id title num_window_groups _replace",
+        "is_active active_session_name tab_id title num_window_groups layout_name _replace",
     ),
-    ("kitty.tab_bar:DrawData", "inactive_fg default_bg tab_fg"),
+    (
+        "kitty.tab_bar:DrawData",
+        "inactive_fg default_bg tab_fg tab_bg title_template active_title_template",
+    ),
     ("kitty.tab_bar:ExtraData", "for_layout"),
 )
 FUNCTIONS = (

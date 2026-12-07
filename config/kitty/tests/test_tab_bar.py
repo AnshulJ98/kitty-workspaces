@@ -45,6 +45,7 @@ class Tab(types.SimpleNamespace):
 
     tab_id = 0
     num_window_groups = 1
+    layout_name = "splits"
 
     def _replace(self, **changes):
         return Tab(**{**vars(self), **changes})
@@ -76,6 +77,9 @@ class Draw(
 ):
     def tab_fg(self, tab):
         return self.active_fg if tab.is_active else self.inactive_fg
+
+    def tab_bg(self, tab):
+        return self.active_bg if tab.is_active else self.inactive_bg
 
 
 class Boss(str):
