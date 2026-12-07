@@ -454,6 +454,8 @@ def _sync(timer_id: int | None = None) -> None:
         if docks and (off or not name):
             for d in docks:
                 boss.call_remote_control(None, ("close-window", f"--match=id:{d.id}"))
+            if off:  # closed by cmd+alt+b, not a crash: the next launch starts the count again
+                _launched.pop(tab.id, None)
         elif not docks and name and not off:
             if _shown(tab):
                 _dock(boss, tab, name)
