@@ -59,7 +59,7 @@ This replaces your kitty config folder. Read `kitty.conf` first.
 ## Tests
 
 ```sh
-config/kitty/check.sh                                    # 249 tests, about 3 minutes
+config/kitty/check.sh                                    # 254 tests, about 3 minutes
 python3 -m unittest discover -s config/zmx/tests
 ```
 
