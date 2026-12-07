@@ -905,6 +905,32 @@ class IntentWatcherTests(unittest.TestCase):
                 )
             self.assertIn("intent failed", Path(directory, "watcher.log").read_text())
 
+    def test_row_variables_redraw_their_bar_and_only_pi_ones_save(self):
+        # The top row shows nvim_buffers, pi_model and pi_ctx; kitty 0.51.1 redraws no bar for
+        # a user variable. nvim publishes on every buffer switch, so it must not save.
+        from types import SimpleNamespace as NS
+        from unittest.mock import call, patch
+
+        mine = NS(os_window_id=3, tab_bar_hidden=False, tab_bar_should_be_visible=True)
+        other = NS(os_window_id=4, tab_bar_hidden=False, tab_bar_should_be_visible=True)
+        boss = NS(all_tab_managers=[mine, other])
+        window = NS(id=7, os_window_id=3)
+        with tempfile.TemporaryDirectory() as directory:
+            module = load(directory, boss)
+            for key, saves in [("nvim_buffers", False), ("pi_ctx", True)]:
+                with self.subTest(key=key):
+                    with (
+                        patch.object(module, "mark_tab_bar_dirty") as mark,
+                        patch.object(module, "wakeup_main_loop") as wake,
+                        patch.object(module, "on_tab_bar_dirty") as dirty,
+                    ):
+                        module.on_set_user_var(
+                            boss, window, {"key": key, "value": "c:a.py"}
+                        )
+                    self.assertEqual(mark.call_args_list, [call(3, True)])
+                    wake.assert_called_once_with()
+                    self.assertEqual(dirty.called, saves)
+
     def test_untrusted_sidebar_vars_are_only_cleared(self):
         from types import SimpleNamespace as NS
         from unittest.mock import patch

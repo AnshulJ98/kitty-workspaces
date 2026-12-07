@@ -123,6 +123,159 @@ def status(view: dict, current: str, clock: str) -> str:
     )
 
 
+# The top row (tab_bar.py). State words follow kitty's program status (OSC 7501).
+WORDS = {
+    "working": "working",
+    "blocked": "needs input",
+    "done": "done",
+    "error": "error",
+}
+# Fullest first: (workspace segment form, title cells of the other tabs, of the active tab).
+# 0 keeps the whole title; the state word is never dropped.
+LEVELS = ((0, 0, 0), (0, 20, 0), (0, 12, 0), (1, 12, 24), (1, 6, 16))
+
+
+def segment(view: dict, current: str) -> list[str]:
+    """The row's workspace segment, fullest form first: its cmd+alt number and name, then the
+    number alone. None outside a workspace."""
+    names = [s.get("name", "") for s in view.get("spaces", [])]
+    if not current or current not in names:
+        return []
+    number = names.index(current) + 1
+    shown = view["spaces"][number - 1].get("shown") or current
+    return [f" {number} {shown} ", f" {number} "]
+
+
+def tab_states(panes: list[dict]) -> dict:
+    """Each tab's worst program state, by tab id; sidebars are not counted."""
+    states: dict = {}
+    for pane in panes:
+        if pane.get("vars", {}).get("role") != "sidebar":
+            states.setdefault(pane.get("tab", 0), []).extend(
+                r.get("state", "") for r in pane.get("status", [])
+            )
+    return {tab: worst(found) for tab, found in states.items()}
+
+
+def cut(text: str, cells: int) -> str:
+    return text if not cells or len(text) <= cells else text[: cells - 1] + "…"
+
+
+def fit(columns: int, forms: list, tabs: list, clock: str, width=len) -> tuple:
+    """The fullest segment form and tab labels ('title · state word') that leave the clock room.
+
+    kitty caps each tab at its share of the row, counting the segment as part of tab 1, and cuts
+    with an ellipsis, which would take the state word; so the labels are shortened here first.
+    tabs: dicts with id, title, state, active and extra, the cells kitty's title template adds.
+    """
+    room = columns - width(f" {clock} ") - 1 - len(tabs)  # a cell of slack per tab
+    lead, labels = "", {}
+    for form, cells, active_cells in LEVELS:
+        lead = forms[min(form, len(forms) - 1)] if forms else ""
+        labels = {
+            tab["id"]: " · ".join(
+                part
+                for part in (
+                    cut(tab["title"], active_cells if tab["active"] else cells),
+                    WORDS.get(tab["state"], ""),
+                )
+                if part
+            )
+            for tab in tabs
+        }
+        # The segment closes with a wedge and a space; kitty adds two spaces and a separator.
+        used = (width(lead) + 2 if lead else 0) + sum(
+            width(labels[tab["id"]]) + 3 + tab["extra"] for tab in tabs
+        )
+        if used <= room:
+            break
+    return lead, labels
+
+
+def buffers(value: str) -> list:
+    """nvim's buffer list from the user variable nvim_buffers: 'state:name|state:name', state c
+    (current), v (shown in another split) or h (hidden), with + after it when modified.
+    Anything else is no list, so the row draws nothing for it."""
+    items = []
+    for item in value.split("|") if value else []:
+        state, colon, name = item.partition(":")
+        if (
+            not colon
+            or not name
+            or state not in ("c", "v", "h", "c+", "v+", "h+")
+            or not name.isprintable()
+        ):
+            return []
+        items.append((state, name))
+    return items
+
+
+def published(panes: list[dict]) -> list:
+    """What the row shows at its right end for the active tab, as (text, weight), weight bold
+    for the item that stays when the row is narrow, plain or dim otherwise. nvim's buffers
+    when nvim has focus or the focused pane runs no agent (dim then); else the agent's
+    app · model · ctx, then its state word and question."""
+    members = [p for p in panes if p.get("vars", {}).get("role") != "sidebar"]
+    active = next((p for p in members if p.get("active")), None)
+    if active is None:
+        return []
+    records = active.get("status", [])
+    nvim = next(
+        (
+            p
+            for p in [active] + members
+            if buffers(p.get("vars", {}).get("nvim_buffers", ""))
+        ),
+        None,
+    )
+    if nvim is not None and (nvim is active or not records):
+        return [
+            (
+                name + (" ●" if state.endswith("+") else ""),
+                "dim"
+                if nvim is not active or state[0] == "h"
+                else ("bold" if state[0] == "c" else "plain"),
+            )
+            for state, name in buffers(nvim["vars"]["nvim_buffers"])
+        ]
+    if not records:
+        return []
+    record = max(
+        records,
+        key=lambda r: (
+            RANK.index(r.get("state", "")) if r.get("state", "") in RANK else 0
+        ),
+    )
+    variables = active.get("vars", {})
+    about = " · ".join(
+        part
+        for part in (
+            record.get("app") or "agent",
+            variables.get("pi_model", ""),
+            "ctx " + variables["pi_ctx"] if variables.get("pi_ctx") else "",
+        )
+        if part
+    )
+    items = [(about, "plain")]
+    word = WORDS.get(record.get("state", ""), "")
+    if word:
+        items.append(
+            (word + (": " + record["msg"] if record.get("msg") else ""), "bold")
+        )
+    return items
+
+
+def right(items: list, clock: str, room: int, width=len) -> list:
+    """The right end's cells in the room the tabs left: every item, then the bold ones alone,
+    then the clock alone, then nothing. Cells are split by a one-cell rule."""
+    for candidate in (items, [item for item in items if item[1] == "bold"], []):
+        cells = [(f" {text} ", weight) for text, weight in candidate]
+        cells.append((f" {clock} ", "dim"))
+        if sum(width(text) for text, _ in cells) + len(cells) - 1 + 1 <= room:
+            return cells
+    return []
+
+
 def line(view: dict, session: str, tab: int) -> bytes:
     agents = [
         dict(

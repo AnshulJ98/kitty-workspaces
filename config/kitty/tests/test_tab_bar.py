@@ -38,7 +38,13 @@ def powerline(
 
 
 class Tab(types.SimpleNamespace):
-    pass
+    """kitty's TabBarData, the fields tab_bar.py reads."""
+
+    tab_id = 0
+    num_window_groups = 1
+
+    def _replace(self, **changes):
+        return Tab(**{**vars(self), **changes})
 
 
 class Color(namedtuple("Color", "red green blue")):
@@ -64,11 +70,22 @@ class Draw(
         return self.active_fg if tab.is_active else self.inactive_fg
 
 
+class Boss(str):
+    """get_boss(): equal to "boss"; an empty kitty, so a bar lays out only the tab drawn."""
+
+    all_tabs = ()
+
+    def tab_for_id(self, tab_id):
+        return None
+
+
 def load():
     kitty = types.ModuleType("kitty")
     fast = types.ModuleType("kitty.fast_data_types")
-    fast.get_boss = lambda: "boss"
+    fast.get_boss = lambda: Boss("boss")
     fast.Color = Color
+    fast.get_options = lambda: types.SimpleNamespace(color6=6, foreground=15)
+    fast.wcswidth = len
     bar = types.ModuleType("kitty.tab_bar")
     bar.draw_tab_with_powerline = powerline
     bar.as_rgb = lambda x: x
@@ -94,8 +111,8 @@ class TabBarTests(unittest.TestCase):
         self.bar = load()
         self.data = types.SimpleNamespace(inactive_fg=7, default_bg=0)
         self.tabs = [
-            Tab(title="one", is_active=False, active_session_name="b"),
-            Tab(title="two", is_active=True, active_session_name="b"),
+            Tab(tab_id=10, title="one", is_active=False, active_session_name="b"),
+            Tab(tab_id=20, title="two", is_active=True, active_session_name="b"),
         ]
 
     def draw(self, screen, for_layout):
@@ -116,22 +133,25 @@ class TabBarTests(unittest.TestCase):
             )
         return ends
 
-    def test_right_end_shows_the_active_workspace_number_and_time(self):
+    def test_workspace_segment_leads_and_the_time_ends_the_row(self):
         screen = Screen(40)
         with (
             patch.object(self.bar.zkitty, "snapshot", return_value=panes()) as snapshot,
             patch.object(self.bar.time, "strftime", return_value="14:31"),
+            patch.object(self.bar, "laid_out", return_value=self.tabs),
         ):
-            self.assertEqual(self.draw(screen, True), [5, 10])
+            self.assertEqual(self.draw(screen, True), [12, 17])
             self.assertEqual(
-                screen.line().rstrip(), " one  two"
-            )  # layout passes add nothing
-            snapshot.assert_not_called()
+                screen.line().rstrip(), " 2 b \ue0b0  one  two"
+            )  # a layout pass measures the segment with tab 1, and has no right end
+            snapshot.assert_called_once_with("boss")
             screen = Screen(40)
-            self.assertEqual(self.draw(screen, False), [5, 10])  # tab extents unchanged
-        self.assertEqual(screen.line(), " one  two".ljust(29) + " 2 · 14:31 ")
+            self.assertEqual(
+                self.draw(screen, False), [12, 17]
+            )  # tab extents unchanged
+        self.assertEqual(screen.line(), " 2 b \ue0b0  one  two".ljust(33) + " 14:31 ")
         self.assertEqual((screen.cursor.fg, screen.cursor.bg), (7, 0))
-        snapshot.assert_called_once_with("boss")
+        self.assertEqual(snapshot.call_count, 2)  # once a pass, on tab 1
 
     def test_host_inverts_only_tabs_and_local_passes_data_untouched(self):
         data = Draw(rgb(0xABCDEF), rgb(1), rgb(0x123456), rgb(2), rgb(3))
@@ -179,7 +199,12 @@ class TabBarTests(unittest.TestCase):
                 with self.subTest(host=host, active=active):
                     screen = Screen(40)
                     screen.cursor.fg, screen.cursor.bg = 41, 42
-                    tab = Tab(title="one", is_active=active, active_session_name="a")
+                    tab = Tab(
+                        tab_id=10,
+                        title="one",
+                        is_active=active,
+                        active_session_name="a",
+                    )
                     # tab_fg can include per-tab overrides, not just the theme's fg.
                     colour = 0x987654 if active else 0x654321
                     seen = []
@@ -235,6 +260,7 @@ class TabBarTests(unittest.TestCase):
         with (
             patch.object(self.bar.zkitty, "snapshot", return_value=panes()),
             patch.object(self.bar.time, "strftime", return_value="14:31"),
+            patch.object(self.bar, "laid_out", return_value=self.tabs),
         ):
             screen = Screen(20)
             self.draw(screen, False)
@@ -243,9 +269,9 @@ class TabBarTests(unittest.TestCase):
                 tab.active_session_name = "b"
             screen = Screen(
                 19
-            )  # ' 2 · 14:31 ' needs 11 cells after the 10 the tabs use
+            )  # the segment shrinks to its number; ' 14:31 ' then needs 8 of the 4 cells left
             self.draw(screen, False)
-            self.assertEqual(screen.line().rstrip(), " one  two")
+            self.assertEqual(screen.line().rstrip(), " 2 \ue0b0  one  two")
 
 
 if __name__ == "__main__":
