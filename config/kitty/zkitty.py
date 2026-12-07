@@ -113,12 +113,16 @@ def attach(boss, window) -> None:
         boss.call_remote_control(None, ("set-user-vars", match, "host=" + host))
 
 
-def snapshot(boss) -> list[dict]:
+def snapshot(boss, with_cwd: bool = True) -> list[dict]:
+    """Every pane as a dict. with_cwd=False (the tab bar, on each redraw) skips the cwd, which
+    can cost a process lookup."""
     panes = []
     for tab in boss.all_tabs:
         for w in tab:
             variables = dict(w.user_vars)
-            directory = cwd(w) if variables.get("role") != "sidebar" else ""
+            directory = (
+                cwd(w) if with_cwd and variables.get("role") != "sidebar" else ""
+            )
             panes.append(
                 dict(
                     id=w.id,

@@ -673,6 +673,16 @@ class KittyTests(unittest.TestCase):
         tab[:] = [fallback]
         self.assertEqual(zkitty.snapshot(NS(all_tabs=[tab]))[0]["cwd"], "/fallback")
 
+    def test_snapshot_for_the_tab_bar_looks_up_no_cwd(self):
+        # The row never shows a cwd, and cwd_of_child (Pane raises on it) is a process lookup.
+        w = Pane()
+        w.screen = NS(last_reported_cwd=None)
+        tab = type("Tab", (list,), {})([w])
+        tab.id, tab.active_window = 3, w
+        self.assertEqual(
+            zkitty.snapshot(NS(all_tabs=[tab]), with_cwd=False)[0]["cwd"], ""
+        )
+
     def test_no_process_api_in_kitty_thread(self):
         for name in ("workspaces.py", "zcore.py", "zkitty.py", "zdo.py"):
             path = ROOT / name

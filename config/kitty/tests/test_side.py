@@ -141,6 +141,31 @@ class PortTests(unittest.TestCase):
         self.assertEqual(body[2:end], mac_body[2:end])
         self.assertEqual(clicks[:end], mac_clicks[:end])
 
+    def test_many_cards_give_way_to_needs_you_and_the_ports(self):
+        # Cards take 3 to 4 rows; ten of them pushed the ports and "forward port…" off a
+        # 40-line dock, where they could not be clicked.
+        many = view()
+        many["spaces"] = [
+            dict(name=f"s{i}", shown="", cwd="", state="", tabs=1) for i in range(1, 11)
+        ]
+        many["current"] = "s1"
+        many["agents"][0].update(space="s2", state="blocked")
+        info = {f"s{i}": (f"space {i}", "main", "") for i in range(1, 11)}
+        body, clicks = self.side.rows(many, info, "", 24, 40)
+        plain = [re.sub(r"\x1b\[[0-9;]*m", "", row).strip() for row in body]
+        self.assertEqual(len(body), 40)
+        self.assertIn("NEEDS YOU", plain)
+        self.assertIn(("pane", 7, "s2"), clicks)
+        self.assertIn("ports", plain)
+        self.assertIn(("port", "5432", 5433), clicks)
+        self.assertEqual(clicks[plain.index("forward port…")], ("port-forward", ""))
+        # Whole cards go, from the end: the first is there and none is cut in half.
+        self.assertIn(("space", "s1"), clicks)
+        self.assertNotIn(("space", "s10"), clicks)
+        self.assertEqual(
+            sum(r.startswith("╭") for r in plain), sum(r.startswith("╰") for r in plain)
+        )
+
     def test_missing_invalid_records_and_empty_record(self):
         path = self.root / "ports.json"
         path.unlink()
@@ -531,9 +556,9 @@ class SideTests(unittest.TestCase):
             ):
                 self.side.render(obj, git, "")
                 plain = re.sub(r"\x1b\[[0-9;]*m", "", write.call_args.args[0])
-                self.assertIn(" 1 ◐ a ", plain)
-                self.assertIn(" 2 · b ", plain)
-                self.assertIn(" 3 · Renamed ", plain)
+                self.assertIn(" 1 a ", plain)
+                self.assertIn(" 2 b ", plain)
+                self.assertIn(" 3 Renamed ", plain)
                 self.assertNotIn(os.path.basename(os.path.expanduser("~")), plain)
                 self.assertNotIn("project", plain)
 
@@ -599,9 +624,9 @@ class SideTests(unittest.TestCase):
                 self.assertEqual(git.down, code != 0)
                 self.side.render(obj, git, "")
                 plain = re.sub(r"\x1b\[[0-9;]*m", "", write.call_args.args[0])
-                self.assertIn(" 1 ◐ repo ", plain)
+                self.assertIn(" 1 repo ", plain)
                 self.assertIn("topic ↑2", plain)
-                self.assertIn(" 2 · home ", plain)
+                self.assertIn(" 2 home ", plain)
                 self.assertEqual(" down" in plain, code != 0)
 
     def test_host_side_facts_counts_version_and_stdin(self):
@@ -1401,20 +1426,44 @@ class SideTests(unittest.TestCase):
         plain = [re.sub(r"\x1b\[[0-9;]*m", "", r) for r in body]
         self.assertEqual(len(body), 24)
         self.assertEqual(len(clicks), 24)
-        self.assertIn("48;5;8", body[2])
-        # cmd+alt+N's number, then the state glyph; the branch lines up under the name
-        self.assertEqual(plain[2], " 1 ◐ Repo".ljust(32))
-        self.assertEqual(plain[3], "     main ↑2 ↓1".ljust(32))
-        self.assertEqual(plain[8], " 2 · Bee".ljust(32))
+        # The current card's name is filled like the top row's workspace segment.
+        self.assertIn("\x1b[0;1;30;46m 1 Repo \x1b[0;36m\ue0b0", body[2])
+        # A card: cmd+alt+N's number and the name, the state word; the branch inside it
+        self.assertEqual(plain[2], " ╭ 1 Repo \ue0b0" + "─" * 11 + " working ╮")
+        self.assertEqual(plain[3], " │ main ↑2 ↓1".ljust(31) + "│")
+        self.assertEqual(plain[10], " ╭ 2 Bee " + "─" * 22 + "╮")
         self.assertIn("main ↑2 ↓1", plain[3])
         self.assertEqual(clicks[2:4], [("space", "a")] * 2)
         self.assertIn("Rename", plain[4])
         self.assertIn("Open worktree", plain[7])
         self.assertEqual(clicks[4], ("menu", "rename", "a", "/repo"))
-        self.assertIn("pi · Repo 1", plain[-2])
-        self.assertIn("sonnet · 25%", plain[-1])
-        self.assertEqual(clicks[-2:], [("pane", 7, "")] * 2)
+        # Only agents that need you are listed; the top row shows model and ctx.
+        self.assertFalse(any("pi · Repo 1" in row for row in plain))
+        self.assertFalse(any("sonnet" in row for row in plain))
+        self.assertNotIn(("pane", 7, ""), clicks)
         self.assertEqual(json.dumps(obj), before)
+        waiting = view("/repo")
+        waiting["agents"][0]["state"] = "blocked"
+        body, clicks = self.side.rows(
+            waiting, {"a": ("Repo", "main", "↑2 ↓1"), "b": ("Bee", "", "")}, "a", 32, 24
+        )
+        plain = [re.sub(r"\x1b\[[0-9;]*m", "", r) for r in body]
+        self.assertEqual(plain[2], " NEEDS YOU".ljust(32))
+        self.assertEqual(plain[3], "  pi · Repo 1".ljust(32))
+        self.assertIn("\x1b[0;33m    needs input", body[4])
+        self.assertEqual(clicks[3:5], [("pane", 7, "")] * 2)
+        self.assertTrue(plain[6].startswith(" ╭ 1 Repo "))
+        # At the dock's 24 columns a long state word moves inside the card.
+        narrow = view()
+        narrow["spaces"][1].update(state="blocked")
+        plain = [
+            re.sub(r"\x1b\[[0-9;]*m", "", r)
+            for r in self.side.rows(
+                narrow, {"a": ("a", "", ""), "b": ("dotfiles", "", "")}, "", 24, 24
+            )[0]
+        ]
+        self.assertIn(" ╭ 2 dotfiles " + "─" * 9 + "╮", plain)
+        self.assertIn(" │ needs input         │", plain)
         for height in (0, 1, 3, 6):
             self.assertEqual(
                 len(
@@ -1427,7 +1476,9 @@ class SideTests(unittest.TestCase):
 
     def test_agent_in_unlisted_workspace_uses_its_name(self):
         obj = view()
-        obj["agents"][0]["space"] = "gone"
+        obj["agents"][0].update(
+            space="gone", state="blocked"
+        )  # only waiting agents show
         body, _ = self.side.rows(
             obj, {"a": ("A", "", ""), "b": ("B", "", "")}, "", 32, 24
         )

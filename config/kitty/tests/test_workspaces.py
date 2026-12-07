@@ -905,6 +905,62 @@ class IntentWatcherTests(unittest.TestCase):
                 )
             self.assertIn("intent failed", Path(directory, "watcher.log").read_text())
 
+    def test_row_variables_redraw_their_bar_and_only_pi_ones_save(self):
+        # The top row shows nvim_buffers, pi_model and pi_ctx; kitty 0.51.1 redraws no bar for
+        # a user variable. nvim publishes on every buffer switch, so it must not save.
+        from types import SimpleNamespace as NS
+        from unittest.mock import call, patch
+
+        mine = NS(os_window_id=3, tab_bar_hidden=False, tab_bar_should_be_visible=True)
+        other = NS(os_window_id=4, tab_bar_hidden=False, tab_bar_should_be_visible=True)
+        boss = NS(all_tab_managers=[mine, other])
+        window = NS(id=7, os_window_id=3)
+        with tempfile.TemporaryDirectory() as directory:
+            module = load(directory, boss)
+            for key, saves in [("nvim_buffers", False), ("pi_ctx", True)]:
+                with self.subTest(key=key):
+                    with (
+                        patch.object(module, "mark_tab_bar_dirty") as mark,
+                        patch.object(module, "wakeup_main_loop") as wake,
+                        patch.object(module, "on_tab_bar_dirty") as dirty,
+                    ):
+                        module.on_set_user_var(
+                            boss, window, {"key": key, "value": "c:a.py"}
+                        )
+                    self.assertEqual(mark.call_args_list, [call(3, True)])
+                    wake.assert_called_once_with()
+                    self.assertEqual(dirty.called, saves)
+
+    def test_only_variables_the_row_reads_redraw_it(self):
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+
+        tm = NS(os_window_id=3, tab_bar_hidden=False, tab_bar_should_be_visible=True)
+        boss = NS(all_tab_managers=[tm])
+        window = NS(id=7, os_window_id=3)
+        with tempfile.TemporaryDirectory() as directory:
+            module = load(directory, boss)
+            for key, redraws in [
+                ("nvim_buffers", True),
+                ("pi_model", True),
+                ("pi_ctx", True),
+                ("ws_name", True),
+                ("pi_session", False),
+                ("holder", False),
+                ("host", False),
+            ]:
+                with self.subTest(key=key):
+                    with (
+                        patch.object(module, "mark_tab_bar_dirty") as mark,
+                        patch.object(module, "wakeup_main_loop"),
+                        patch.object(module, "on_tab_bar_dirty") as dirty,
+                    ):
+                        module.on_set_user_var(boss, window, {"key": key, "value": "x"})
+                    self.assertEqual(mark.called, redraws)
+                    self.assertEqual(
+                        dirty.called, key != "nvim_buffers"
+                    )  # saves as before
+
     def test_untrusted_sidebar_vars_are_only_cleared(self):
         from types import SimpleNamespace as NS
         from unittest.mock import patch
@@ -966,6 +1022,65 @@ class IntentWatcherTests(unittest.TestCase):
                     module._sync()
                 self.assertEqual(dock.call_count, 3)
                 dock.assert_called_with(boss, 8, "alpha")
+
+    def test_toggle_bursts_end_where_their_count_says(self):
+        # cmd+alt+b spammed: N presses end with a dock when N is odd from off, none when odd
+        # from on. The crash guard (three launches in 10 s) must not count toggled docks.
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+
+        class Tab(list):
+            id = 8
+
+            def tab_manager_ref(self):
+                return NS(active_tab=self)
+
+        with tempfile.TemporaryDirectory() as directory:
+            pane = Window("alpha", 1)
+            pane.id = 1
+            tab = Tab([pane])
+            boss = Boss([pane], pane, "")
+            boss.all_tabs = [tab]
+            launches = []
+
+            def dock(boss_arg, tab_id, name):  # kitty opens the dock at once
+                launches.append(tab_id)
+                window = Window(name, 1)
+                window.id = 100 + len(launches)
+                window.user_vars["role"] = "sidebar"
+                tab.append(window)
+
+            def remote(window, args):  # close-window removes it at once
+                boss.calls.append(args)
+                if args[0] == "close-window":
+                    tab[:] = [w for w in tab if f"--match=id:{w.id}" != args[1]]
+
+            boss.call_remote_control = remote
+            module = load(directory, boss)
+            press = {"key": "zside", "value": "toggle"}
+            with (
+                patch.object(module.zkitty, "dock", side_effect=dock),
+                patch.object(module, "_refresh"),
+                patch.object(module.time, "monotonic", return_value=500.0),
+            ):
+                module._sync()  # the sidebar starts on
+                for n in (3, 5, 9, 11, 3, 5, 9, 11):  # all inside one 10 s window
+                    shown = len(module._docks(tab))
+                    with self.subTest(n=n, shown=shown):
+                        for _ in range(n):
+                            module.on_set_user_var(boss, pane, press)
+                        self.assertEqual(len(module._docks(tab)), 1 - shown)
+                if not module._docks(tab):
+                    module.on_set_user_var(boss, pane, press)
+                # A dock that exits by itself is a crash: three launches, then no more.
+                launches.clear()
+                for _ in range(5):
+                    tab[:] = [pane]
+                    module._sync()
+                self.assertEqual(len(launches), 2)  # the toggle's launch was the first
+                tab[:] = [pane]
+                module._sync()
+                self.assertEqual((len(launches), module._docks(tab)), (2, []))
 
     def test_sync_docks_tabs_on_screen_first_and_the_rest_one_per_pass(self):
         # cmd+alt+b launched every tab's dock in one pass: 12 tabs held kitty's loop 125 ms.

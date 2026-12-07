@@ -312,18 +312,6 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(json.loads(data[4:-2])["spaces"][0]["name"], "\x1b")
         self.assertEqual(core.TICK, b"\x1b_zt\x1b\\")
 
-    def test_status_numbers_the_workspace_like_cmd_alt(self):
-        view = snapshot()
-        for current, expected in [
-            ("a", "1 · 14:31"),
-            ("b", "2 · 14:31"),
-            ("", "14:31"),
-            ("gone", "14:31"),
-        ]:
-            self.assertEqual(core.status(view, current, "14:31"), expected)
-        self.assertEqual(core.intent(view, "a", ["switch", "2"]), [("goto", "b")])
-        self.assertEqual(core.status({}, "a", "09:05"), "09:05")
-
     def test_intent(self):
         rows = [
             ("a", ["switch", "2"], [("goto", "b")]),
@@ -465,3 +453,262 @@ class CoreTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "blocked\n")
+
+
+ROW_TABS = [  # tab id, title, state, active, cells kitty's title template adds
+    (1, "agent.py - agentic-prep", "blocked", False, 3),
+    (2, "π fix the sidebar toggle parity", "working", True, 6),
+    (3, "zsh - kitty-workspaces.feature-top-row", "", False, 0),
+    (4, "notes.md", "done", False, 3),
+]
+
+
+def row_tabs():
+    return [
+        dict(id=i, title=t, state=s, active=a, extra=e) for i, t, s, a, e in ROW_TABS
+    ]
+
+
+def used(lead, labels, tabs):
+    """Cells the segment and tabs take, as zcore.fit counts them."""
+    return (len(lead) + 2 if lead else 0) + sum(
+        len(labels[t["id"]]) + 3 + t["extra"] for t in tabs
+    )
+
+
+class TopRowTests(unittest.TestCase):
+    def test_segment_is_number_and_name_then_number(self):
+        view = {"spaces": [dict(name="a", shown=""), dict(name="b", shown="Beta")]}
+        for current, expected in [
+            ("a", [" 1 a ", " 1 "]),
+            ("b", [" 2 Beta ", " 2 "]),
+            ("gone", []),
+            ("", []),
+        ]:
+            with self.subTest(current=current):
+                self.assertEqual(core.segment(view, current), expected)
+
+    def test_tab_states_take_the_worst_and_skip_sidebars(self):
+        panes = [
+            pane(1, 10, "a", status=[{"state": "working"}, {"state": "blocked"}]),
+            pane(2, 10, "a", status=[{"state": "done"}]),
+            pane(3, 20, "a", vars={"role": "sidebar"}, status=[{"state": "error"}]),
+            pane(4, 20, "a"),
+        ]
+        self.assertEqual(core.tab_states(panes), {10: "blocked", 20: ""})
+
+    def test_fit_keeps_every_state_word_and_leaves_the_clock_room(self):
+        forms = [" 1 agentic-prep ", " 1 "]
+        for columns, lead, cut_titles in [
+            (228, " 1 agentic-prep ", False),
+            (150, " 1 ", True),
+            (110, " 1 ", True),
+        ]:
+            with self.subTest(columns=columns):
+                tabs = row_tabs()
+                got_lead, labels = core.fit(columns, forms, tabs, "12:38 PM")
+                self.assertEqual(got_lead, lead)
+                self.assertLessEqual(
+                    used(got_lead, labels, tabs), columns - len(" 12:38 PM ") - 1 - 4
+                )
+                for tab in tabs:
+                    word = core.WORDS.get(tab["state"], "")
+                    self.assertTrue(labels[tab["id"]].endswith(word), labels[tab["id"]])
+                self.assertEqual(
+                    any("…" in label for label in labels.values()), cut_titles
+                )
+        self.assertEqual(
+            core.fit(228, forms, row_tabs(), "12:38 PM")[1][2],
+            "π fix the sidebar toggle parity · working",
+        )
+
+    def test_fit_cuts_wide_titles_by_cells(self):
+        # A CJK or emoji character takes two cells; cutting by characters left labels wider
+        # than the row, and kitty's own ellipsis then took the state word.
+        import unicodedata
+
+        def cells(text):
+            return sum(
+                2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text
+            )
+
+        tabs = row_tabs()
+        for tab in tabs:
+            tab["title"] = "日本語のタイトルがとても長い場合の表示 🚀🚀🚀"
+        for columns in (228, 150, 110):
+            with self.subTest(columns=columns):
+                lead, labels = core.fit(
+                    columns, [" 1 agentic-prep ", " 1 "], tabs, "12:38 PM", cells
+                )
+                spent = (cells(lead) + 2 if lead else 0) + sum(
+                    cells(labels[t["id"]]) + 3 + t["extra"] for t in tabs
+                )
+                self.assertLessEqual(
+                    spent, columns - cells(" 12:38 PM ") - 1 - len(tabs)
+                )
+                for tab in tabs:
+                    self.assertTrue(
+                        labels[tab["id"]].endswith(core.WORDS.get(tab["state"], "")),
+                        labels[tab["id"]],
+                    )
+        self.assertEqual(core.cut("日本語", 4, cells), "日…")
+        self.assertEqual(core.cut("日本", 4, cells), "日本")
+
+    def test_pane_marks_use_the_layout_and_total_only_for_multiple_groups(self):
+        for groups, stacked, expected in [
+            (1, False, ("", "")),
+            (1, True, ("", "")),
+            (2, False, ("\ueb56₂", "\ueb56")),
+            (3, True, ("\U000f004c₃", "\U000f004c")),
+            (12, False, ("\ueb56₁₂", "\ueb56")),
+        ]:
+            with self.subTest(groups=groups, stacked=stacked):
+                self.assertEqual(core.pane_marks(groups, stacked), expected)
+
+    def test_fit_loses_buffers_then_shortens_and_drops_the_mark_before_state(self):
+        tabs = [
+            {
+                "id": 1,
+                "title": "a",
+                "state": "working",
+                "active": True,
+                "extra": 3,
+                "marks": ("◫₂", "◫"),
+            }
+        ]
+        buffers = [("agent.py", "bold")]
+        for columns, label, buffer_visible in [
+            (60, "a · working ◫₂", True),
+            (32, "a · working ◫₂", False),
+            (31, "a · working ◫", False),
+            (30, "a · working", False),
+        ]:
+            with self.subTest(columns=columns):
+                lead, labels = core.fit(columns, [], tabs, "12:38 PM")
+                self.assertEqual(labels[1], label)
+                right = core.right(
+                    buffers, "12:38 PM", columns - used(lead, labels, tabs)
+                )
+                self.assertEqual((" agent.py ", "bold") in right, buffer_visible)
+
+    def test_fit_without_a_workspace_draws_no_segment(self):
+        self.assertEqual(core.fit(228, [], row_tabs(), "1:00 PM")[0], "")
+
+    def test_buffers_present_absent_and_malformed(self):
+        for value, expected in [
+            (
+                "c:agent.py|v+:tools.py|h:notes.md",
+                [("c", "agent.py"), ("v+", "tools.py"), ("h", "notes.md")],
+            ),
+            ("c+:a b.py", [("c+", "a b.py")]),
+            ("", []),
+            ("agent.py", []),  # no state
+            ("c:", []),  # no name
+            ("x:agent.py", []),  # unknown state
+            ("c:agent.py|", []),  # trailing separator
+            ("c:agent.py|h:bad\x1bname", []),  # a control character
+        ]:
+            with self.subTest(value=value):
+                self.assertEqual(core.buffers(value), expected)
+
+    def test_row_inputs_of_the_wrong_type_draw_nothing_rather_than_raise(self):
+        # tab_bar.py runs these inside kitty's draw: an exception there drops to plain tabs.
+        for value in (None, 5, ["c:a.py"], b"c:a.py"):
+            with self.subTest(buffers=value):
+                self.assertEqual(core.buffers(value), [])
+        no_status = pane(1, 10, "a", active=True)
+        no_status["status"] = None
+        self.assertEqual(core.tab_states([no_status]), {10: ""})
+        self.assertEqual(core.published([no_status]), [])
+        odd = pane(1, 10, "a", vars={"nvim_buffers": 7}, active=True)
+        odd["status"] = [{"state": "blocked", "app": "pi", "msg": 42}, "junk", None]
+        self.assertEqual(core.tab_states([odd]), {10: "blocked"})
+        self.assertEqual(
+            core.published([odd]), [("pi", "plain"), ("needs input: 42", "bold")]
+        )
+
+    def test_published_for_the_active_tab(self):
+        nvim = {"nvim_buffers": "c:agent.py|v+:tools.py|h:notes.md"}
+        agent = {"pi_model": "sonnet", "pi_ctx": "23%"}
+        asking = [{"state": "blocked", "app": "pi", "msg": "Allow edit?"}]
+        for name, panes, expected in [
+            (
+                "nvim focused: its buffers, the current one bold",
+                [pane(1, 10, "a", vars=nvim, active=True)],
+                [("agent.py", "bold"), ("tools.py ●", "plain"), ("notes.md", "dim")],
+            ),
+            (
+                "an agent focused: app, model, ctx, then its state and question",
+                [
+                    pane(1, 10, "a", vars=nvim),
+                    pane(2, 10, "a", vars=agent, status=asking, active=True),
+                ],
+                [
+                    ("pi · sonnet · ctx 23%", "plain"),
+                    ("needs input: Allow edit?", "bold"),
+                ],
+            ),
+            (
+                "a plain shell focused beside nvim: nvim's buffers, dim",
+                [pane(1, 10, "a", vars=nvim), pane(2, 10, "a", active=True)],
+                [("agent.py", "dim"), ("tools.py ●", "dim"), ("notes.md", "dim")],
+            ),
+            (
+                "malformed buffers and no agent: nothing",
+                [pane(1, 10, "a", vars={"nvim_buffers": "agent.py"}, active=True)],
+                [],
+            ),
+            (
+                "no variable at all: nothing",
+                [pane(1, 10, "a", active=True)],
+                [],
+            ),
+            (
+                "an idle agent: no state word",
+                [
+                    pane(
+                        1, 10, "a", status=[{"state": "idle", "app": "pi"}], active=True
+                    )
+                ],
+                [("pi", "plain")],
+            ),
+            (
+                "a sidebar never counts",
+                [pane(1, 10, "a", vars={"role": "sidebar", **nvim}, active=True)],
+                [],
+            ),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(core.published(panes), expected)
+
+    def test_right_end_gives_way_bold_first_then_the_clock(self):
+        items = [("agent.py", "bold"), ("tools.py ●", "plain"), ("notes.md", "dim")]
+        full = [
+            (" agent.py ", "bold"),
+            (" tools.py ● ", "plain"),
+            (" notes.md ", "dim"),
+            (" 1:00 PM ", "dim"),
+        ]
+        for room, expected in [
+            (60, full),
+            (45, full),  # 41 cells, three rules and a cell of slack
+            (44, [(" agent.py ", "bold"), (" 1:00 PM ", "dim")]),
+            (21, [(" agent.py ", "bold"), (" 1:00 PM ", "dim")]),
+            (20, [(" 1:00 PM ", "dim")]),
+            (10, [(" 1:00 PM ", "dim")]),
+            (9, []),
+        ]:
+            with self.subTest(room=room):
+                self.assertEqual(core.right(items, "1:00 PM", room), expected)
+
+    def test_at_110_columns_buffers_give_way_before_tabs_shrink_further(self):
+        tabs = row_tabs()
+        lead, labels = core.fit(110, [" 1 agentic-prep ", " 1 "], tabs, "12:38 PM")
+        room = 110 - used(lead, labels, tabs)
+        items = [("agent.py", "bold"), ("tools.py ●", "plain"), ("notes.md", "dim")]
+        cells = core.right(items, "12:38 PM", room)
+        self.assertEqual(cells[-1], (" 12:38 PM ", "dim"))  # the clock stays
+        self.assertNotIn((" notes.md ", "dim"), cells)  # the other buffers go
+        self.assertEqual(
+            labels, core.fit(110, [" 1 agentic-prep ", " 1 "], tabs, "12:38 PM")[1]
+        )  # the labels do not depend on the buffers

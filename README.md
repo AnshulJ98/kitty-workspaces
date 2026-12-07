@@ -21,9 +21,20 @@ folder.
 | `config/kitty/bin/zpick` | fzf picker for workspaces and sessions, with reattach |
 | `config/kitty/bin/zside`, `workspaces.py` | the sidebar and the watcher that keeps workspace state |
 | `config/kitty/bin/zports` | forwards a remote workspace's listening ports |
-| `config/kitty/tab_bar.py` | the tab bar |
+| `config/kitty/tab_bar.py` | the top row: workspace, its tabs, what the focused program publishes, the time |
 | `config/kitty/kitty.conf`, `keys.txt` | my kitty config and its key list |
 | `config/zmx/zmx-pick` | the same session picker for any terminal (ssh, iPad) |
+
+## What the top row reads
+
+A program in a pane sets these kitty user variables (OSC 1337 `SetUserVar`,
+value base64-encoded); the row reads them for the active tab. Each is
+optional: when one is absent or malformed the row draws nothing for it.
+
+| Variable | Format | Shown |
+|---|---|---|
+| `nvim_buffers` | `state:name` items joined by `\|`; state is `c` current, `v` shown in another split, `h` hidden, with `+` after it when modified, e.g. `c:agent.py\|v+:tools.py\|h:notes.md` | nvim's buffers at the right end; on a narrow row only the current one, then none |
+| `pi_model`, `pi_ctx` | model id; context used, e.g. `42%` | an agent's model and context, beside kitty's program status (OSC 7501) |
 
 `config/kitty/HANDOFF.md` has the design review, every behaviour and key, the
 kitty and zmx limits, and the open problems.
@@ -48,7 +59,7 @@ This replaces your kitty config folder. Read `kitty.conf` first.
 ## Tests
 
 ```sh
-config/kitty/check.sh                                    # 238 tests, about 3 minutes
+config/kitty/check.sh                                    # 254 tests, about 3 minutes
 python3 -m unittest discover -s config/zmx/tests
 ```
 

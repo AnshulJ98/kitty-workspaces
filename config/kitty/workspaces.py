@@ -59,7 +59,8 @@ _ports_started = False
 INTERNALS = (
     (
         "kitty.boss:Boss",
-        "all_windows all_tabs all_tab_managers active_window active_tab call_remote_control",
+        "all_windows all_tabs all_tab_managers active_window active_tab call_remote_control"
+        " tab_for_id",
     ),
     (
         "kitty.window:Window",
@@ -74,14 +75,26 @@ INTERNALS = (
     ("kitty.program_status:ProgramStatus", "as_list"),
     (
         "kitty.tabs:TabManager",
-        "active_tab os_window_id tab_bar_hidden tab_bar_should_be_visible",
+        "active_tab os_window_id tab_bar_hidden tab_bar_should_be_visible tab_bar",
     ),
-    ("kitty.tab_bar:TabBarData", "is_active active_session_name"),
-    ("kitty.tab_bar:DrawData", "inactive_fg default_bg"),
+    # tab_bar.py's top row, checked against kitty 0.51.1: the tabs a bar lays out, and each
+    # tab's data with its title swapped for the fitted label.
+    ("kitty.tab_bar:TabBar", "last_laid_out_tabs"),
+    (
+        "kitty.tab_bar:TabBarData",
+        "is_active active_session_name tab_id title num_window_groups layout_name _replace",
+    ),
+    (
+        "kitty.tab_bar:DrawData",
+        "inactive_fg default_bg tab_fg tab_bg title_template active_title_template",
+    ),
     ("kitty.tab_bar:ExtraData", "for_layout"),
 )
 FUNCTIONS = (
-    ("kitty.fast_data_types", "add_timer get_boss mark_tab_bar_dirty wakeup_main_loop"),
+    (
+        "kitty.fast_data_types",
+        "add_timer get_boss mark_tab_bar_dirty wakeup_main_loop get_options wcswidth",
+    ),
     ("kitty.tab_bar", "draw_tab_with_powerline as_rgb"),
 )
 
@@ -444,6 +457,8 @@ def _sync(timer_id: int | None = None) -> None:
         if docks and (off or not name):
             for d in docks:
                 boss.call_remote_control(None, ("close-window", f"--match=id:{d.id}"))
+            if off:  # closed by cmd+alt+b, not a crash: the next launch starts the count again
+                _launched.pop(tab.id, None)
         elif not docks and name and not off:
             if _shown(tab):
                 _dock(boss, tab, name)
@@ -465,10 +480,16 @@ def _clock(timer_id: int | None = None) -> None:
     add_timer(
         _safe(_clock), 60.05 - time.time() % 60, False
     )  # first, so a failure below keeps the clock
-    for tm in get_boss().all_tab_managers:
-        mark_tab_bar_dirty(
-            tm.os_window_id, not tm.tab_bar_hidden and tm.tab_bar_should_be_visible
-        )
+    _redraw(get_boss())
+
+
+def _redraw(boss, os_window_id: int | None = None) -> None:
+    """Redraw the tab bars, or one OS window's, without on_tab_bar_dirty and its save."""
+    for tm in boss.all_tab_managers:
+        if os_window_id is None or tm.os_window_id == os_window_id:
+            mark_tab_bar_dirty(
+                tm.os_window_id, not tm.tab_bar_hidden and tm.tab_bar_should_be_visible
+            )
     wakeup_main_loop()
 
 
@@ -632,8 +653,13 @@ def on_set_user_var(boss, window, data) -> None:
         on_tab_bar_dirty(boss, window, data)  # the next save tries again
     elif data.get("key") in ("zside", "zdo", "zq", "zlabel"):
         return
-    else:  # a rename (ws_name) or pi's model and context use
+    elif data.get("key") == "nvim_buffers":
+        # The top row shows it; kitty 0.51.1 redraws no bar for a user variable. Not saved.
+        _redraw(boss, window.os_window_id)
+    else:  # a rename (ws_name), pi's model and context use, or another var to save
         on_tab_bar_dirty(boss, window, data)
+        if data.get("key") in ("ws_name", "pi_model", "pi_ctx"):  # the row shows these
+            _redraw(boss, window.os_window_id)
 
 
 @_safe
