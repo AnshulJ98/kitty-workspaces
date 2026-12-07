@@ -931,6 +931,36 @@ class IntentWatcherTests(unittest.TestCase):
                     wake.assert_called_once_with()
                     self.assertEqual(dirty.called, saves)
 
+    def test_only_variables_the_row_reads_redraw_it(self):
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+
+        tm = NS(os_window_id=3, tab_bar_hidden=False, tab_bar_should_be_visible=True)
+        boss = NS(all_tab_managers=[tm])
+        window = NS(id=7, os_window_id=3)
+        with tempfile.TemporaryDirectory() as directory:
+            module = load(directory, boss)
+            for key, redraws in [
+                ("nvim_buffers", True),
+                ("pi_model", True),
+                ("pi_ctx", True),
+                ("ws_name", True),
+                ("pi_session", False),
+                ("holder", False),
+                ("host", False),
+            ]:
+                with self.subTest(key=key):
+                    with (
+                        patch.object(module, "mark_tab_bar_dirty") as mark,
+                        patch.object(module, "wakeup_main_loop"),
+                        patch.object(module, "on_tab_bar_dirty") as dirty,
+                    ):
+                        module.on_set_user_var(boss, window, {"key": key, "value": "x"})
+                    self.assertEqual(mark.called, redraws)
+                    self.assertEqual(
+                        dirty.called, key != "nvim_buffers"
+                    )  # saves as before
+
     def test_untrusted_sidebar_vars_are_only_cleared(self):
         from types import SimpleNamespace as NS
         from unittest.mock import patch

@@ -653,9 +653,10 @@ def on_set_user_var(boss, window, data) -> None:
     elif data.get("key") == "nvim_buffers":
         # The top row shows it; kitty 0.51.1 redraws no bar for a user variable. Not saved.
         _redraw(boss, window.os_window_id)
-    else:  # a rename (ws_name) or pi's model and context use
+    else:  # a rename (ws_name), pi's model and context use, or another var to save
         on_tab_bar_dirty(boss, window, data)
-        _redraw(boss, window.os_window_id)
+        if data.get("key") in ("ws_name", "pi_model", "pi_ctx"):  # the row shows these
+            _redraw(boss, window.os_window_id)
 
 
 @_safe
