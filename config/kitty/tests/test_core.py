@@ -586,6 +586,22 @@ class TopRowTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(core.buffers(value), expected)
 
+    def test_row_inputs_of_the_wrong_type_draw_nothing_rather_than_raise(self):
+        # tab_bar.py runs these inside kitty's draw: an exception there drops to plain tabs.
+        for value in (None, 5, ["c:a.py"], b"c:a.py"):
+            with self.subTest(buffers=value):
+                self.assertEqual(core.buffers(value), [])
+        no_status = pane(1, 10, "a", active=True)
+        no_status["status"] = None
+        self.assertEqual(core.tab_states([no_status]), {10: ""})
+        self.assertEqual(core.published([no_status]), [])
+        odd = pane(1, 10, "a", vars={"nvim_buffers": 7}, active=True)
+        odd["status"] = [{"state": "blocked", "app": "pi", "msg": 42}, "junk", None]
+        self.assertEqual(core.tab_states([odd]), {10: "blocked"})
+        self.assertEqual(
+            core.published([odd]), [("pi", "plain"), ("needs input: 42", "bold")]
+        )
+
     def test_published_for_the_active_tab(self):
         nvim = {"nvim_buffers": "c:agent.py|v+:tools.py|h:notes.md"}
         agent = {"pi_model": "sonnet", "pi_ctx": "23%"}

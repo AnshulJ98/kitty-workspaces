@@ -146,13 +146,19 @@ def segment(view: dict, current: str) -> list[str]:
     return [f" {number} {shown} ", f" {number} "]
 
 
+def records_of(pane: dict) -> list[dict]:
+    """A pane's program status records, the malformed ones left out: the row is drawn inside
+    kitty's tab bar, and an exception there drops it to plain tabs."""
+    return [r for r in pane.get("status") or [] if isinstance(r, dict)]
+
+
 def tab_states(panes: list[dict]) -> dict:
     """Each tab's worst program state, by tab id; sidebars are not counted."""
     states: dict = {}
     for pane in panes:
         if pane.get("vars", {}).get("role") != "sidebar":
             states.setdefault(pane.get("tab", 0), []).extend(
-                r.get("state", "") for r in pane.get("status", [])
+                r.get("state", "") for r in records_of(pane)
             )
     return {tab: worst(found) for tab, found in states.items()}
 
@@ -203,7 +209,7 @@ def buffers(value: str) -> list:
     (current), v (shown in another split) or h (hidden), with + after it when modified.
     Anything else is no list, so the row draws nothing for it."""
     items = []
-    for item in value.split("|") if value else []:
+    for item in value.split("|") if isinstance(value, str) and value else []:
         state, colon, name = item.partition(":")
         if (
             not colon
@@ -225,7 +231,7 @@ def published(panes: list[dict]) -> list:
     active = next((p for p in members if p.get("active")), None)
     if active is None:
         return []
-    records = active.get("status", [])
+    records = records_of(active)
     nvim = next(
         (
             p
@@ -266,7 +272,7 @@ def published(panes: list[dict]) -> list:
     word = WORDS.get(record.get("state", ""), "")
     if word:
         items.append(
-            (word + (": " + record["msg"] if record.get("msg") else ""), "bold")
+            (word + (f": {record['msg']}" if record.get("msg") else ""), "bold")
         )
     return items
 
