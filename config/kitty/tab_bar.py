@@ -12,6 +12,7 @@ workspaces.py redraws the bar each minute and when a pane publishes a variable t
 """
 
 import os
+import re
 import sys
 import time
 
@@ -51,6 +52,11 @@ def extra(tab, state: str) -> int:
     )
 
 
+def plain(template):
+    """A title template with its colours (fmt.fg.color6, fmt.fg.red ...) made the tab's own."""
+    return template and re.sub(r"fmt\.fg\.(?!tab\b)\w+", "fmt.fg.tab", template)
+
+
 def draw_segment(draw_data, screen) -> None:
     """The workspace segment. Tab 1's cell starts here, so a click on it goes to that tab. Its
     wedge sits on the first tab's colour, so the segment runs straight into it."""
@@ -73,10 +79,16 @@ def draw_right(draw_data, screen) -> None:
     cells = zcore.right(items, clock(), screen.columns - screen.cursor.x, wcswidth)
     if not cells:
         return
+    background = int(draw_data.default_bg)
     colours = dict(
         bold=as_rgb(int(get_options().color6)),
         plain=as_rgb(int(get_options().foreground)),
-        dim=as_rgb(int(draw_data.inactive_fg)),
+        # The theme's inactive tab colour, lifted toward the text colour to 4.5:1.
+        dim=as_rgb(
+            zcore.legible(
+                int(draw_data.inactive_fg), background, int(get_options().foreground)
+            )
+        ),
     )
     screen.cursor.x = screen.columns - (
         sum(wcswidth(text) for text, _ in cells) + len(cells) - 1
@@ -97,16 +109,24 @@ def draw_tab(
     global _panes, _lead, _labels, _active
     tab_data = draw_data
     if zkitty.instance_host():
-        screen.cursor.fg = as_rgb(0)
-        screen.cursor.bg = as_rgb(int(draw_data.tab_fg(tab)))
+        # Tabs drawn light: the text is black or white, whichever reads on each, and the
+        # title template's palette colours (meant for dark tabs) become that text colour.
+        background = int(draw_data.tab_fg(tab))
+        screen.cursor.fg = as_rgb(zcore.ink(background))
+        screen.cursor.bg = as_rgb(background)
+
         # Colors, not ints: kitty's soft separator between two inactive tabs calls
         # Color.contrast on them, and a TypeError there falls back to its fade tabs.
-        black = Color(0, 0, 0)
+        def colour(value: int):
+            return Color(value >> 16 & 255, value >> 8 & 255, value & 255)
+
         tab_data = draw_data._replace(
-            active_fg=black,
+            active_fg=colour(zcore.ink(int(draw_data.active_fg))),
             active_bg=draw_data.active_fg,
-            inactive_fg=black,
+            inactive_fg=colour(zcore.ink(int(draw_data.inactive_fg))),
             inactive_bg=draw_data.inactive_fg,
+            title_template=plain(draw_data.title_template),
+            active_title_template=plain(draw_data.active_title_template),
         )
     start = screen.cursor.x
     if index == 1:

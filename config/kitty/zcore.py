@@ -136,6 +136,38 @@ def segment(view: dict, current: str) -> list[str]:
     return [f" {number} {shown} ", f" {number} "]
 
 
+def contrast(a: int, b: int) -> float:
+    """WCAG contrast ratio of two 0xRRGGBB colours, 1 to 21."""
+
+    def luminance(colour: int) -> float:
+        channels = [(colour >> shift & 255) / 255 for shift in (16, 8, 0)]
+        linear = [
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+            for c in channels
+        ]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    x, y = luminance(a), luminance(b)
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+
+def ink(background: int) -> int:
+    """Black or white, whichever reads better on background."""
+    return 0 if contrast(0, background) >= contrast(0xFFFFFF, background) else 0xFFFFFF
+
+
+def legible(colour: int, background: int, toward: int, ratio: float = 4.5) -> int:
+    """colour, blended toward toward in tenths until it reaches ratio on background."""
+    for step in range(11):
+        mixed = 0
+        for shift in (16, 8, 0):
+            a, b = colour >> shift & 255, toward >> shift & 255
+            mixed |= round(a + (b - a) * step / 10) << shift
+        if contrast(mixed, background) >= ratio:
+            return mixed
+    return toward
+
+
 def records_of(pane: dict) -> list[dict]:
     """A pane's program status records, the malformed ones left out: the row is drawn inside
     kitty's tab bar, and an exception there drops it to plain tabs."""
