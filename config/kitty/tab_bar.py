@@ -111,7 +111,7 @@ def draw_tab(
     start = screen.cursor.x
     if index == 1:
         tabs = laid_out(tab)
-        _panes = zkitty.snapshot(get_boss())
+        _panes = zkitty.snapshot(get_boss(), with_cwd=False)
         states = zcore.tab_states(_panes)
         _active = next((t.tab_id for t in tabs if t.is_active), 0)
         _lead, _labels = zcore.fit(

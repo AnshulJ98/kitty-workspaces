@@ -144,7 +144,7 @@ class TabBarTests(unittest.TestCase):
             self.assertEqual(
                 screen.line().rstrip(), " 2 b \ue0b0  one  two"
             )  # a layout pass measures the segment with tab 1, and has no right end
-            snapshot.assert_called_once_with("boss")
+            snapshot.assert_called_once_with("boss", with_cwd=False)
             screen = Screen(40)
             self.assertEqual(
                 self.draw(screen, False), [12, 17]
