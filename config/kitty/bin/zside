@@ -37,16 +37,16 @@ if GIT in (None, "/usr/bin/git"):
         ),
         "/usr/bin/git",
     )
-# glyph, SGR colour (terminal palette, so it follows the kitty theme)
-ICON = {
-    "": ("·", "39"),
-    "idle": ("○", "32"),
-    "working": ("◐", "33"),
-    "done": ("●", "36"),
-    "error": ("✗", "31"),
-    "blocked": ("◉", "31"),
+# SGR colours from the terminal palette, so they follow the kitty theme: one accent, yellow only
+# for needs input, red for errors, dim grey otherwise.
+ACCENT, DIM = "36", "90"
+WORDS = {
+    "blocked": "needs input",
+    "error": "error",
+    "done": "done",
+    "working": "working",
 }
-BAND = "48;5;8;"  # selected row
+STATE = {"blocked": "33", "error": "31"}
 MENU = (
     ("Rename", "rename"),
     ("Close", "close"),
@@ -401,14 +401,24 @@ def rows(view, info, menu, cols, lines, host_info=None):
     spaces = {s["name"]: s for s in view["spaces"]}
     agents, current = view["agents"], view["current"]
 
-    def line(segs: list[tuple[str, str]], band: bool = False) -> str:
+    def line(segs: list[tuple[str, str]]) -> str:
         out, used = [], 0
-        bg = BAND if band else ""
         for text, sgr in segs:
             text = text[: max(0, cols - used)]
             used += len(text)
-            out.append(f"\x1b[0;{bg}{sgr}m{text}")
-        return "".join(out) + f"\x1b[0;{bg}39m" + " " * (cols - used) + "\x1b[0m"
+            out.append(f"\x1b[0;{sgr}m{text}")
+        return "".join(out) + "\x1b[0;39m" + " " * (cols - used) + "\x1b[0m"
+
+    inner = cols - 3  # a card's width inside its corners
+
+    def card(segs: list[tuple[str, str]], border: str) -> str:
+        """│ segs … │, cut to the card."""
+        out, room = [(" ", ""), ("│", border), (" ", "")], inner - 2
+        for text, sgr in segs:
+            text = fit(text, room)
+            out.append((text, sgr))
+            room -= len(text)
+        return line(out + [(" " * max(room, 0) + " ", ""), ("│", border)])
 
     host = os.environ.get("ZWS_HOST", "")
     header, colour = " spaces", "1;97"
@@ -422,39 +432,56 @@ def rows(view, info, menu, cols, lines, host_info=None):
     if host and here and there and here != there:
         top.append((line([(" zmx " + there + ", here " + here, "2")]), None))
     top.append((line([]), None))
+    waiting = [a for a in agents if a["state"] in STATE]
+    if (
+        waiting
+    ):  # the only agents listed; the top row shows the focused one's model and ctx
+        top.append((line([(" NEEDS YOU", "1;33")]), None))
+        for a in waiting:
+            go = ("pane", a["pane"], "" if a["space"] == current else a["space"])
+            shown, _, _ = info.get(a["space"], (a["space"], "", ""))
+            label = fit(f"  {a['app']} · {shown} {a['tab']}", cols - 1)
+            top.append((line([(label, "1;97" if a["on"] else "97")]), go))
+            top.append((line([("    " + WORDS[a["state"]], STATE[a["state"]])]), go))
+        top.append((line([]), None))
     for number, (name, sp) in enumerate(spaces.items(), 1):  # cmd+alt+N goes to space N
         shown, branch, status = info[name]
-        glyph, colour = ICON.get(sp["state"], ICON[""])
         on, go = name == current, ("space", name)
-        tag = f" {number} "
-        indent = len(tag) + 2  # the name's column, after the glyph
-        top.append(
-            (
-                line(
-                    [
-                        (tag, "39"),
-                        (glyph + " ", colour),
-                        (fit(shown, cols - indent - 1), "1;97" if on else "97"),
-                    ],
-                    on,
-                ),
-                go,
-            )
+        border = ACCENT if on else DIM
+        label = fit(f" {number} {shown} ", inner - 4)
+        # The current card's name is filled like the top row's workspace segment.
+        head = [(" ", ""), ("╭", border)] + (
+            [(label, "1;30;4" + ACCENT[1]), ("\ue0b0", ACCENT)]
+            if on
+            else [(label, "97")]
         )
+        used = len(label) + on
+        word = WORDS.get(sp["state"], "")
+        tail = f" {word} " if word and inner - used - len(word) - 2 >= 1 else ""
+        head += [
+            ("─" * max(0, inner - used - len(tail)), border),
+            (tail, STATE.get(sp["state"], DIM)),
+            ("╮", border),
+        ]
+        top.append((line(head), go))
+        if word and not tail:  # too long for the corner: a row of its own
+            top.append((card([(word, STATE.get(sp["state"], DIM))], border), go))
         if branch:
-            room = cols - indent - 1 - (len(status) + 1 if status else 0)
-            segs = [(" " * indent, ""), (fit(branch, room), "39")]
+            room = inner - 2 - (len(status) + 1 if status else 0)
+            segs = [(fit(branch, room), "39")]
             for part in status.split():
                 segs.append((" " + part, "32" if part[0] == "↑" else "31"))
-            top.append((line(segs, on), go))
+            top.append((card(segs, border), go))
         if name == menu:  # the worktree entries need a repo
-            for label, what in MENU if branch else MENU[:2]:
+            for text, what in MENU if branch else MENU[:2]:
                 top.append(
                     (
-                        line([("   ▸ ", "36"), (label, "36")]),
+                        card([("▸ " + text, ACCENT)], border),
                         ("menu", what, name, sp["cwd"]),
                     )
                 )
+        top.append((line([(" ", ""), ("╰" + "─" * inner + "╯", border)]), go))
+        top.append((line([]), None))
 
     record = ports()
     if record is not None:
@@ -492,49 +519,8 @@ def rows(view, info, menu, cols, lines, host_info=None):
             )
         top.append((line([(" forward port…", "36")]), ("port-forward", "")))
 
-    bottom: list[tuple[str, tuple | None]] = []
-    if agents:
-        bottom += [
-            (line([("─" * cols, "38;5;8")]), None),
-            (line([(" agents", "1;97")]), None),
-            (line([]), None),
-        ]
-    for a in agents:  # same rows whichever workspace is shown
-        glyph, colour = ICON.get(a["state"], ICON[""])
-        go = ("pane", a["pane"], "" if a["space"] == current else a["space"])
-        shown, _, _ = info.get(a["space"], (a["space"], "", ""))
-        label = fit(f"{a['app']} · {shown} {a['tab']}", cols - 4)
-        bottom.append(
-            (
-                line(
-                    [
-                        (" ", ""),
-                        (glyph + " ", colour),
-                        (label, "1;97" if a["on"] else "97"),
-                    ],
-                    a["on"],
-                ),
-                go,
-            )
-        )
-        if a["model"] or a["ctx"]:
-            tail = f" · {a['ctx']}" if a["model"] and a["ctx"] else a["ctx"]
-            bottom.append(
-                (
-                    line(
-                        [
-                            ("   ", ""),
-                            (fit(a["model"], cols - 4 - len(tail)) + tail, "39"),
-                        ],
-                        a["on"],
-                    ),
-                    go,
-                )
-            )
-
-    bottom = bottom[: max(0, lines - 3)]
-    top = top[: max(0, lines - len(bottom))]
-    body = top + [(line([]), None)] * (lines - len(top) - len(bottom)) + bottom
+    top = top[: max(0, lines)]
+    body = top + [(line([]), None)] * (lines - len(top))
     return [text for text, _ in body], [action for _, action in body]
 
 
