@@ -534,6 +534,38 @@ class TopRowTests(unittest.TestCase):
             "π fix the sidebar toggle parity · working",
         )
 
+    def test_fit_cuts_wide_titles_by_cells(self):
+        # A CJK or emoji character takes two cells; cutting by characters left labels wider
+        # than the row, and kitty's own ellipsis then took the state word.
+        import unicodedata
+
+        def cells(text):
+            return sum(
+                2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text
+            )
+
+        tabs = row_tabs()
+        for tab in tabs:
+            tab["title"] = "日本語のタイトルがとても長い場合の表示 🚀🚀🚀"
+        for columns in (228, 150, 110):
+            with self.subTest(columns=columns):
+                lead, labels = core.fit(
+                    columns, [" 1 agentic-prep ", " 1 "], tabs, "12:38 PM", cells
+                )
+                spent = (cells(lead) + 2 if lead else 0) + sum(
+                    cells(labels[t["id"]]) + 3 + t["extra"] for t in tabs
+                )
+                self.assertLessEqual(
+                    spent, columns - cells(" 12:38 PM ") - 1 - len(tabs)
+                )
+                for tab in tabs:
+                    self.assertTrue(
+                        labels[tab["id"]].endswith(core.WORDS.get(tab["state"], "")),
+                        labels[tab["id"]],
+                    )
+        self.assertEqual(core.cut("日本語", 4, cells), "日…")
+        self.assertEqual(core.cut("日本", 4, cells), "日本")
+
     def test_fit_without_a_workspace_draws_no_segment(self):
         self.assertEqual(core.fit(228, [], row_tabs(), "1:00 PM")[0], "")
 

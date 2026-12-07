@@ -157,8 +157,14 @@ def tab_states(panes: list[dict]) -> dict:
     return {tab: worst(found) for tab, found in states.items()}
 
 
-def cut(text: str, cells: int) -> str:
-    return text if not cells or len(text) <= cells else text[: cells - 1] + "…"
+def cut(text: str, cells: int, width=len) -> str:
+    """text in at most cells cells, measured by width (kitty's wcswidth: CJK and emoji take
+    two), its tail replaced by an ellipsis when it is longer. 0 keeps it whole."""
+    if not cells or width(text) <= cells:
+        return text
+    while text and width(text) > cells - 1:
+        text = text[:-1]
+    return text + "…"
 
 
 def fit(columns: int, forms: list, tabs: list, clock: str, width=len) -> tuple:
@@ -176,7 +182,7 @@ def fit(columns: int, forms: list, tabs: list, clock: str, width=len) -> tuple:
             tab["id"]: " · ".join(
                 part
                 for part in (
-                    cut(tab["title"], active_cells if tab["active"] else cells),
+                    cut(tab["title"], active_cells if tab["active"] else cells, width),
                     WORDS.get(tab["state"], ""),
                 )
                 if part
