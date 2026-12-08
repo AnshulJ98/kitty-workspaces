@@ -8,7 +8,8 @@ if [ "${1:-}" != --show ]; then
     kitten @ launch --type=tab --tab-title Keys --var role=zkeys "$self" --show >/dev/null
   exit 0
 fi
-. "$HOME/.config/themes/current/colors.sh" # the active theme's accent and selection
+THEME_ACCENT=4 THEME_SEL=8 # the active theme's accent and selection, where the themes are installed
+[ -r "$HOME/.config/themes/current/colors.sh" ] && . "$HOME/.config/themes/current/colors.sh"
 A=$THEME_ACCENT
 awk -F'\t' '
   /^##/ || !NF { next }
