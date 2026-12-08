@@ -99,7 +99,7 @@ INTERNALS = (
 FUNCTIONS = (
     (
         "kitty.fast_data_types",
-        "add_timer get_boss mark_tab_bar_dirty wakeup_main_loop get_options wcswidth",
+        "add_timer get_boss mark_tab_bar_dirty wakeup_main_loop get_options wcswidth Color",
     ),
     ("kitty.tab_bar", "draw_tab_with_powerline as_rgb"),
 )
