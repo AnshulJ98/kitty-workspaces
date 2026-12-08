@@ -25,7 +25,8 @@ if FOLDER not in sys.path:
 import zcore
 import zkitty
 
-# Undocumented kitty API names (here and in tab_bar.py) are checked by INTERNALS, FUNCTIONS and _missing below.
+# Undocumented kitty API names (here, in zkitty.py and in tab_bar.py) are checked by INTERNALS, FUNCTIONS and
+# _missing below; the list was checked against kitty 0.51.1.
 from kitty.fast_data_types import (
     add_timer,
     get_boss,
@@ -59,8 +60,10 @@ _ports_started = False
 INTERNALS = (
     (
         "kitty.boss:Boss",
-        "all_windows all_tabs all_tab_managers active_window active_tab call_remote_control"
-        " tab_for_id",
+        (
+            "all_windows all_tabs all_tab_managers active_window active_tab call_remote_control"
+            " tab_for_id window_id_map"
+        ),
     ),
     (
         "kitty.window:Window",
@@ -86,14 +89,17 @@ INTERNALS = (
     ),
     (
         "kitty.tab_bar:DrawData",
-        "inactive_fg default_bg tab_fg tab_bg title_template active_title_template",
+        (
+            "inactive_fg default_bg tab_fg tab_bg title_template active_title_template"
+            " active_fg active_bg inactive_bg _replace"
+        ),
     ),
     ("kitty.tab_bar:ExtraData", "for_layout"),
 )
 FUNCTIONS = (
     (
         "kitty.fast_data_types",
-        "add_timer get_boss mark_tab_bar_dirty wakeup_main_loop get_options wcswidth",
+        "add_timer get_boss mark_tab_bar_dirty wakeup_main_loop get_options wcswidth Color",
     ),
     ("kitty.tab_bar", "draw_tab_with_powerline as_rgb"),
 )

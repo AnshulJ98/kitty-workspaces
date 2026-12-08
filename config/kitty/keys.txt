@@ -10,7 +10,7 @@ cmd+alt+w	close the workspace (panes keep running)
 cmd+alt+1..9	switch to workspace 1..9
 ctrl+alt+[	previous workspace
 ctrl+alt+]	next workspace
-ctrl+alt+1..9	go to agent 1..9, as listed in the sidebar
+ctrl+alt+1..9	go to agent 1..9, counting every agent pane in tab order, waiting or not
 cmd+alt+b	hide or show the sidebar
 click	a sidebar row: go to that workspace or agent	sidebar
 right click	a sidebar space: rename, close, worktrees	sidebar

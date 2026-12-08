@@ -1369,6 +1369,39 @@ elif args[:1] == ["attach"]:
             with self.subTest(name=name):
                 self.assertEqual((BIN / name).stat().st_mode & 0o111, 0o111)
 
+    def test_keys_list_without_dotfiles_themes_uses_default_colours(self):
+        # zkeys reads ../keys.txt beside itself; fzf is a fake that keeps its arguments.
+        home, bin_dir = self.root / "empty-home", self.root / "keys" / "bin"
+        home.mkdir()
+        bin_dir.mkdir(parents=True)
+        shutil.copy(BIN.parent / "keys.txt", self.root / "keys" / "keys.txt")
+        script = bin_dir / "zkeys"
+        script.write_text(
+            (BIN / "zkeys").read_text().replace("/opt/homebrew/bin", str(bin_dir))
+        )
+        script.chmod(0o700)
+        fzf = bin_dir / "fzf"
+        fzf.write_text(
+            "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' \"$@\" > "
+            + shlex.quote(str(self.root / "fzf-args"))
+            + "\n"
+        )
+        fzf.chmod(0o700)
+        result = subprocess.run(
+            [str(script), "--show"],
+            cwd=self.root,
+            env=dict(self.env, HOME=str(home)),
+            capture_output=True,
+            text=True,
+            timeout=12,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        colours = (self.root / "fzf-args").read_text()
+        self.assertIn("hl:4,", colours)
+        self.assertIn("bg+:8,", colours)
+
     def test_host_worktree_new_executes_real_zrun(self):
         script = self.root / "zws"
         script.write_text(
