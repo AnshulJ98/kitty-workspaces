@@ -60,8 +60,10 @@ _ports_started = False
 INTERNALS = (
     (
         "kitty.boss:Boss",
-        "all_windows all_tabs all_tab_managers active_window active_tab call_remote_control"
-        " tab_for_id window_id_map",
+        (
+            "all_windows all_tabs all_tab_managers active_window active_tab call_remote_control"
+            " tab_for_id window_id_map"
+        ),
     ),
     (
         "kitty.window:Window",
@@ -87,8 +89,10 @@ INTERNALS = (
     ),
     (
         "kitty.tab_bar:DrawData",
-        "inactive_fg default_bg tab_fg tab_bg title_template active_title_template"
-        " active_fg active_bg inactive_bg _replace",
+        (
+            "inactive_fg default_bg tab_fg tab_bg title_template active_title_template"
+            " active_fg active_bg inactive_bg _replace"
+        ),
     ),
     ("kitty.tab_bar:ExtraData", "for_layout"),
 )

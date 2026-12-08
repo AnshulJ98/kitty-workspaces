@@ -1394,6 +1394,7 @@ elif args[:1] == ["attach"]:
             capture_output=True,
             text=True,
             timeout=12,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
