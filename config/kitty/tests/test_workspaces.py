@@ -1449,23 +1449,38 @@ for url, expected in [
     ('file:///a.ts', ('nvim', '--', '/a.ts')),
     ('file:///a.csv', ('nvim', '--', '/a.csv')),
 ]:
-    action, = actions_for_url(url, text)
-    assert action.func == 'launch', action
-    assert action.args[:8] == ('--type=overlay', '--cwd=current', '/bin/bash', '-c',
-        'exec /bin/bash ~/.config/kitty/bin/zrun "$@"', '_', '.', expected[0]), action
-    assert action.args[7:] == expected, action
+    # kitty runs +runpy with -OO, which strips assert statements: check explicitly.
+    actions = list(actions_for_url(url, text))
+    if len(actions) != 1:
+        sys.exit(repr((url, actions)))
+    action, = actions
+    if action.func != 'launch':
+        sys.exit(repr((url, action)))
+    if action.args[:8] != ('--type=overlay', '--cwd=current', '/bin/bash', '-c',
+        'exec /bin/bash ~/.config/kitty/bin/zrun "$@"', '_', '.', expected[0]):
+        sys.exit(repr((url, action)))
+    if action.args[7:] != expected:
+        sys.exit(repr((url, action)))
 calls = []
 window = NS(id=7, screen=NS(last_reported_cwd=b'kitty-shell-cwd://box/host/folder'))
-boss = NS(window_id_map={{7: window}}, call_remote_control=lambda w, args: calls.append(args))
+# +runpy executes with separate locals, so a lambda cannot see calls by name: bind it.
+boss = NS(window_id_map={{7: window}}, call_remote_control=lambda w, args, calls=calls: calls.append(args))
 os.environ['ZWS_HOST'] = 'winpc'
 processor['handle_result']([], dict(customize_processing='zkitty.py', type='url', programs=[],
     match=['file://AnshulJoshi/host/a.py#12'], groupdicts=[{{}}]), 7, boss, [])
-assert calls == [('launch', '--type=overlay', '--match=id:7', '/bin/bash', zkitty.ZRUN,
-                  '/host/folder', 'nvim', '+12', '--', '/host/a.py')], calls
+if calls != [('launch', '--type=overlay', '--match=id:7', '/bin/bash', zkitty.ZRUN,
+              '/host/folder', 'nvim', '+12', '--', '/host/a.py')]:
+    sys.exit(repr(calls))
 """
-        result = subprocess.run(
-            [KITTY, "+runpy", code], capture_output=True, text=True, timeout=30
-        )
+        # zkitty logs to $ZWS_DIR; keep the live watcher.log out of it.
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                [KITTY, "+runpy", code],
+                capture_output=True,
+                text=True,
+                env=dict(os.environ, ZWS_DIR=directory),
+                timeout=30,
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(os.path.exists(KITTY), "kitty is not installed")
