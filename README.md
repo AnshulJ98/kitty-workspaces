@@ -41,8 +41,17 @@ kitty and zmx limits, and the open problems.
 
 ## Requirements
 
-kitty 0.50.0, zmx 1.0.1, fzf, Python 3.11+, macOS for the kitty side. Colours
-come from `~/.config/themes/current/`, which my dotfiles provide.
+kitty 0.50.0 in CI and 0.51.1 in daily use, zmx 1.0.1, fzf, Python 3.11+,
+macOS for the kitty side. Colours come from `~/.config/themes/current/`, which
+my dotfiles provide; without them kitty, the Go to picker and the keys list keep
+default colours.
+
+Fonts: Iosevka Term for text and Iosevka Nerd Font Mono for symbols. The tab
+bar's pane icons are Nerd Font symbols (U+EB56 split, U+F004C zoom).
+`kitty.conf` maps the zoom icon to Iosevka Nerd Font Mono (`symbol_map
+U+F004C`) because an installed FiraCode Nerd Font drew it otherwise. The split
+icon has no mapping: kitty 0.36.0 and later fall back to a built-in Nerd Font
+for symbols no installed font has.
 
 ## Install
 
@@ -59,7 +68,7 @@ This replaces your kitty config folder. Read `kitty.conf` first.
 ## Tests
 
 ```sh
-config/kitty/check.sh                                    # 254 tests, about 3 minutes
+config/kitty/check.sh                                    # 259 tests, about 3 minutes
 python3 -m unittest discover -s config/zmx/tests
 ```
 

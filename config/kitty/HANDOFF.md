@@ -35,8 +35,8 @@ from here: dotfiles `install.sh` clones this repo beside dotfiles and links
   `kitty.conf`. Today it is the whole config folder. The first decision on
   resuming is still refactor or rebuild; the review's recommendation is in the
   Verdict below.
-- **Before building on it:** `config/kitty/check.sh` (238 tests, about 3
-  minutes; green on 2026-11-28 from this repo).
+- **Before building on it:** `config/kitty/check.sh` (259 tests, about 3
+  minutes; green on 2026-12-08 from this repo).
 
 ## Part 1. Design review
 
@@ -114,13 +114,13 @@ Smaller findings:
 
 ### Tests
 
-- 238 tests. The suite takes about 150 to 185 s of wall time for about 29 s of
+- 259 tests. The suite takes about 150 to 185 s of wall time for about 29 s of
   CPU; most of the rest is fixed sleeps and subprocess waits. `test_ports.py`
   alone holds roughly 15 s of `time.sleep` (`:215-217`, `:316`, `:466-480`,
   `:565`).
-- 123 of the 238 drive the real commands (`test_scripts.py`, 81;
-  `test_side.py`, 42) and call no private helper. They can serve as the
-  behaviour check for a rebuild. The 40 watcher tests cannot.
+- 127 of the 259 drive the real commands (`test_scripts.py`, 84;
+  `test_side.py`, 43) and call no private helper. They can serve as the
+  behaviour check for a rebuild. The 43 watcher tests cannot.
 
 ### The three options
 
@@ -241,7 +241,7 @@ The first reattach and the visible-first sidebar are in `ee06382`; the shell and
 | `~/Dev/dotfiles/config/kitty/tests/test_side.py` | Updates route result shape and adds tab-mate precedence, slot fallback, dock exclusion, wrong-workspace and invalid-label cases. |
 | `~/Dev/dotfiles/config/kitty/tests/test_workspaces.py` | Adds tabs to the fake boss; checks labels and relabelling, dock exclusion, tab adoption, remote argument order and retry bookkeeping. |
 
-**Status: implemented, smoke-tested by the user, not verified case by case.** Full suite on the committed tree, 2026-11-28: `./config/kitty/check.sh` ran **238 tests in 172.6 s, OK**. `python3 -m unittest discover -s config/zmx/tests` from `~/Dev/dotfiles` passed **10**. The `ResourceWarning` lines the suite prints for unclosed row files predate this change. `nvfmt` reported existing lint findings outside the changed lines.
+**Status: implemented, smoke-tested by the user, not verified case by case.** Full suite on the committed tree, 2026-11-28: `./config/kitty/check.sh` ran 238 tests in 172.6 s, OK; on 2026-12-08 it runs **259 tests in about 153 s, OK**. `python3 -m unittest discover -s config/zmx/tests` from `~/Dev/dotfiles` passed **10**. The `ResourceWarning` lines the suite prints for unclosed row files predate this change. `nvfmt` reported existing lint findings outside the changed lines.
 
 ### 6. Gotchas and references
 
